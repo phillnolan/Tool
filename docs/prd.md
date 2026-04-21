@@ -1,18 +1,3 @@
----
-stepsCompleted: [step-01-init, step-02-discovery, step-02b-vision, step-02c-executive-summary, step-03-success, step-04-journeys, step-05-domain, step-06-innovation, step-07-project-type, step-08-scoping, step-09-functional, step-10-nonfunctional, step-11-polish]
-inputDocuments: [D:\Tool\_bmad-output\project-context.md, D:\Tool\docs\project-overview.md, D:\Tool\docs\source-tree-analysis.md, D:\Tool\docs\rule-patterns.md, D:\Tool\docs\vscode-theme-reference.md, D:\Tool\docs\index.md]
-documentCounts:
-  briefCount: 0
-  researchCount: 0
-  projectDocsCount: 6
-classification:
-  projectType: desktop_app
-  domain: media_production
-  complexity: high
-  projectContext: brownfield
-workflowType: 'prd'
----
-
 # Product Requirements Document - Tool (Final)
 
 **Author:** Nguyên  

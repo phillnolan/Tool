@@ -9,7 +9,7 @@
 `Tool` là trình biên tập workflow trực quan dành cho Desktop, hỗ trợ xây dựng các pipeline media phức tạp tích hợp AI. Hệ thống mới được nâng cấp với các năng lực điều khiển luồng và xuất bản mạng xã hội.
 
 ## 🚀 Tài liệu dự án
-
+- [PRD](./prd.md) - Tổng quan, ngữ cảnh cho dự án.
 - [Project Overview](./project-overview.md) - Mục tiêu, phạm vi và ngăn xếp công nghệ.
 - [Rule Patterns](./rule-patterns.md) - Các quy ước, mẫu thiết kế và checklist phát triển.
 - [Theme Reference](./synthwave-84-theme-rule.md) - Hướng dẫn về bảng màu và theme Synthwave.
