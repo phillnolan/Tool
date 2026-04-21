@@ -6,8 +6,11 @@ import 'package:workflow_tool/features/workflow_canvas/data/workflow_canvas_mode
 import 'package:workflow_tool/features/workflow_canvas/data/workflow_canvas_storage_service.dart';
 import 'package:workflow_tool/features/workflow_canvas/data/workflow_node_templates.dart';
 import 'package:workflow_tool/features/workflow_canvas/ui/workflow_canvas_colors.dart';
+import 'package:workflow_tool/features/workflow_canvas/ui/workflow_canvas_layout.dart';
 import 'package:workflow_tool/features/workflow_canvas/ui/workflow_canvas_provider.dart';
 import 'package:workflow_tool/features/workflow_canvas/ui/workflow_canvas_state.dart';
+import 'package:workflow_tool/features/workflow_canvas/ui/widgets/workflow_canvas_view.dart';
+import 'package:workflow_tool/features/workflow_canvas/ui/widgets/workflow_node_card.dart';
 import 'package:workflow_tool/features/workflow_canvas/ui/widgets/workflow_node_edit_dialogs.dart';
 import 'package:workflow_tool/main.dart';
 
@@ -200,6 +203,186 @@ void main() {
       expect(palette.stroke, isA<Color>());
       expect(palette.icon, isA<IconData>());
     }
+  });
+
+  test('prompt and wait node templates start with clean content', () {
+    final prompt = workflowNodeTemplate(WorkflowNodeKind.prompt);
+    final wait = workflowNodeTemplate(WorkflowNodeKind.waitForAll);
+
+    expect(prompt.bodyLines, isEmpty);
+    expect(prompt.footer, isNull);
+    expect(wait.chips, isEmpty);
+    expect(wait.footer, isNull);
+  });
+
+  testWidgets('node content is laid out below port rows', (
+    WidgetTester tester,
+  ) async {
+    final template = workflowNodeTemplate(WorkflowNodeKind.geminiPrompt);
+    final draft = template
+        .createNode(id: 'generated-prompt-layout', position: Offset.zero)
+        .copyWith(
+          inputPorts: const [
+            WorkflowPort(
+              id: 'prompt',
+              label: 'prompt',
+              direction: WorkflowPortDirection.input,
+              dataType: WorkflowDataType.text,
+              isOptional: true,
+            ),
+            WorkflowPort(
+              id: 'image-1',
+              label: 'image 1',
+              direction: WorkflowPortDirection.input,
+              dataType: WorkflowDataType.image,
+              isOptional: true,
+            ),
+            WorkflowPort(
+              id: 'image-2',
+              label: 'image 2',
+              direction: WorkflowPortDirection.input,
+              dataType: WorkflowDataType.image,
+              isOptional: true,
+            ),
+            WorkflowPort(
+              id: 'image-3',
+              label: 'image 3',
+              direction: WorkflowPortDirection.input,
+              dataType: WorkflowDataType.image,
+              isOptional: true,
+            ),
+            WorkflowPort(
+              id: 'image-4',
+              label: 'image 4',
+              direction: WorkflowPortDirection.input,
+              dataType: WorkflowDataType.image,
+              isOptional: true,
+            ),
+          ],
+          bodyLines: const ['Tao prompt moi tu prompt va anh tham chieu.'],
+          chips: const ['Gemini Pro'],
+          data: const WorkflowNodeData(model: 'Gemini Pro'),
+        );
+    final node = draft.copyWith(
+      size: workflowFittedNodeSize(draft, minimumSize: template.size),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: node.size.width,
+              height: node.size.height,
+              child: WorkflowNodeCard(
+                node: node,
+                isSelected: false,
+                isHovered: false,
+                runStatus: WorkflowNodeRunStatus.idle,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final lastPortBottom = tester.getBottomLeft(find.text('image 4 (opt)')).dy;
+    final bodyTop = tester
+        .getTopLeft(find.text('Tao prompt moi tu prompt va anh tham chieu.'))
+        .dy;
+    expect(bodyTop, greaterThan(lastPortBottom));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('prompt card scrolls very long text without overflow', (
+    WidgetTester tester,
+  ) async {
+    final template = workflowNodeTemplate(WorkflowNodeKind.prompt);
+    final node = template
+        .createNode(id: 'prompt-overflow', position: Offset.zero)
+        .copyWith(
+          bodyLines: [List.filled(70, 'Noi dung prompt dai').join(' ')],
+          size: template.size,
+        );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: node.size.width,
+              height: node.size.height,
+              child: WorkflowNodeCard(
+                node: node,
+                isSelected: false,
+                isHovered: false,
+                runStatus: WorkflowNodeRunStatus.idle,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('canvas node controls receive taps instead of starting drags', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(home: Scaffold(body: WorkflowCanvasView())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(WorkflowCanvasView)),
+    );
+    final notifier = container.read(workflowCanvasProvider.notifier);
+    notifier.createWorkflow();
+
+    var state = container.read(workflowCanvasProvider);
+    notifier.addNodeAt(
+      WorkflowNodeKind.prompt,
+      state.screenToCanvas(const Offset(420, 250)),
+    );
+    state = container.read(workflowCanvasProvider);
+    notifier.addNodeAt(
+      WorkflowNodeKind.generateImage,
+      state.screenToCanvas(const Offset(420, 560)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.keyboard_arrow_up_rounded), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.keyboard_arrow_up_rounded));
+    await tester.pumpAndSettle();
+
+    var prompt = container
+        .read(workflowCanvasProvider)
+        .nodes
+        .firstWhere((node) => node.kind == WorkflowNodeKind.prompt);
+    expect(prompt.data.isCollapsed, isTrue);
+
+    await tester.tap(find.text('16:9'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('4:3'));
+    await tester.pumpAndSettle();
+
+    final imageNode = container
+        .read(workflowCanvasProvider)
+        .nodes
+        .firstWhere((node) => node.kind == WorkflowNodeKind.generateImage);
+    expect(imageNode.data.aspectRatio, '4:3');
+    prompt = container
+        .read(workflowCanvasProvider)
+        .nodes
+        .firstWhere((node) => node.kind == WorkflowNodeKind.prompt);
+    expect(prompt.data.isCollapsed, isTrue);
   });
 
   test('addNode creates and selects a new workflow node', () {
@@ -403,7 +586,57 @@ void main() {
 
     final updatedPrompt = container.read(workflowCanvasProvider).nodes.single;
     expect(updatedPrompt.footer, isNot(contains('ky tu')));
-    expect(updatedPrompt.footer, 'Double click de sua');
+    expect(updatedPrompt.footer, isNull);
+  });
+
+  test('prompt and upload nodes can be collapsed', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final notifier = container.read(workflowCanvasProvider.notifier);
+    notifier.createWorkflow();
+    notifier.addNodeAt(WorkflowNodeKind.prompt, const Offset(160, 180));
+    notifier.addNodeAt(WorkflowNodeKind.uploadMedia, const Offset(520, 180));
+
+    var state = container.read(workflowCanvasProvider);
+    final prompt = state.nodes.firstWhere(
+      (node) => node.kind == WorkflowNodeKind.prompt,
+    );
+    final upload = state.nodes.firstWhere(
+      (node) => node.kind == WorkflowNodeKind.uploadMedia,
+    );
+
+    notifier.updatePromptText(
+      prompt.id,
+      'Mot prompt rat dai de kiem tra trang thai thu gon cua node.',
+    );
+    notifier.setUploadMediaAsset(
+      upload.id,
+      const WorkflowMediaAsset(
+        path: r'C:\tmp\reference.png',
+        name: 'reference.png',
+        kind: WorkflowMediaKind.image,
+      ),
+    );
+
+    state = container.read(workflowCanvasProvider);
+    final expandedPrompt = state.nodeById(prompt.id)!;
+    final expandedUpload = state.nodeById(upload.id)!;
+
+    notifier
+      ..toggleNodeCollapsed(prompt.id)
+      ..toggleNodeCollapsed(upload.id);
+
+    final collapsedState = container.read(workflowCanvasProvider);
+    final collapsedPrompt = collapsedState.nodeById(prompt.id)!;
+    final collapsedUpload = collapsedState.nodeById(upload.id)!;
+
+    expect(collapsedPrompt.data.isCollapsed, isTrue);
+    expect(collapsedPrompt.size.height, lessThan(expandedPrompt.size.height));
+    expect(collapsedUpload.data.isCollapsed, isTrue);
+    expect(collapsedUpload.bodyLines, ['reference.png']);
+    expect(collapsedUpload.chips, isEmpty);
+    expect(collapsedUpload.size.height, lessThan(expandedUpload.size.height));
   });
 
   test('generated prompt can connect anywhere prompt output can connect', () {

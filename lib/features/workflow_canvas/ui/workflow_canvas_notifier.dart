@@ -351,6 +351,18 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
     );
   }
 
+  void toggleNodeCollapsed(String nodeId) {
+    _updateNode(nodeId, (node) {
+      if (!_canCollapseNode(node.kind)) {
+        return node;
+      }
+      return _nodeWithData(
+        node,
+        node.data.copyWith(isCollapsed: !node.data.isCollapsed),
+      );
+    });
+  }
+
   void updateNodeSettings(String nodeId, WorkflowNodeData data) {
     _updateNode(nodeId, (node) => _nodeWithData(node, data));
   }
@@ -922,13 +934,10 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
     final draft = node.copyWith(data: data);
     return switch (node.kind) {
       WorkflowNodeKind.prompt => draft.copyWith(
-        bodyLines: _textPreviewLines(
-          data.text,
-          emptyText: 'Double click de nhap prompt.',
-        ),
-        footer: data.text.trim().isEmpty
-            ? 'Double click de nhap'
-            : 'Double click de sua',
+        bodyLines: data.isCollapsed
+            ? _collapsedTextPreviewLines(data.text)
+            : _textPreviewLines(data.text),
+        footer: null,
       ),
       WorkflowNodeKind.uploadMedia => _uploadMediaNodeWithData(draft, data),
       WorkflowNodeKind.geminiPrompt => draft.copyWith(
@@ -954,9 +963,12 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
         ],
         footer: 'Tai input ve may',
       ),
+      WorkflowNodeKind.waitForAll => draft.copyWith(
+        chips: const [],
+        footer: null,
+      ),
       WorkflowNodeKind.promptList ||
       WorkflowNodeKind.mergeVideo ||
-      WorkflowNodeKind.waitForAll ||
       WorkflowNodeKind.postFacebook ||
       WorkflowNodeKind.postYoutube ||
       WorkflowNodeKind.postTiktok ||
@@ -980,9 +992,11 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
             dataType: WorkflowDataType.media,
           ),
         ],
-        bodyLines: const ['Double click de chon anh hoac video.'],
+        bodyLines: data.isCollapsed
+            ? const []
+            : const ['Double click de chon anh hoac video.'],
         chips: const [],
-        footer: 'Chua co media',
+        footer: null,
       );
     }
 
@@ -1000,8 +1014,8 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
         ),
       ],
       bodyLines: [media.name],
-      chips: [label.toUpperCase()],
-      footer: media.path,
+      chips: data.isCollapsed ? const [] : [label.toUpperCase()],
+      footer: null,
     );
   }
 
@@ -1195,13 +1209,29 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
     return maxIndex + 1;
   }
 
-  List<String> _textPreviewLines(String text, {required String emptyText}) {
+  List<String> _textPreviewLines(String text) {
     final lines = text
         .split(RegExp(r'\r?\n'))
         .map((line) => line.trim())
         .where((line) => line.isNotEmpty)
         .toList(growable: false);
-    return lines.isEmpty ? [emptyText] : lines;
+    return lines;
+  }
+
+  List<String> _collapsedTextPreviewLines(String text) {
+    final lines = _textPreviewLines(text);
+    if (lines.isEmpty) {
+      return const [];
+    }
+    return [_trimCollapsedPreview(lines.first)];
+  }
+
+  String _trimCollapsedPreview(String value) {
+    const maxLength = 88;
+    if (value.length <= maxLength) {
+      return value;
+    }
+    return '${value.substring(0, maxLength - 1).trimRight()}...';
   }
 
   List<String> _generationChips(
@@ -1227,12 +1257,45 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
   }
 
   WorkflowNode _fitNode(WorkflowNode node) {
-    final minimumSize = workflowNodeTemplate(node.kind).size;
-    final fittedSize = workflowFittedNodeSize(node, minimumSize: minimumSize);
-    if (fittedSize == node.size) {
-      return node;
+    final normalizedNode = _normalizedNode(node);
+    final templateSize = workflowNodeTemplate(normalizedNode.kind).size;
+    final minimumSize = workflowNodeMinimumSize(
+      normalizedNode,
+      templateSize: templateSize,
+    );
+    final fittedSize = workflowFittedNodeSize(
+      normalizedNode,
+      minimumSize: minimumSize,
+    );
+    if (fittedSize == normalizedNode.size) {
+      return normalizedNode;
     }
-    return node.copyWith(size: fittedSize);
+    return normalizedNode.copyWith(size: fittedSize);
+  }
+
+  WorkflowNode _normalizedNode(WorkflowNode node) {
+    return switch (node.kind) {
+      WorkflowNodeKind.prompt ||
+      WorkflowNodeKind.uploadMedia ||
+      WorkflowNodeKind.geminiPrompt ||
+      WorkflowNodeKind.generateImage ||
+      WorkflowNodeKind.generateVideo ||
+      WorkflowNodeKind.delay ||
+      WorkflowNodeKind.download ||
+      WorkflowNodeKind.waitForAll => _nodeWithData(node, node.data),
+      WorkflowNodeKind.promptList ||
+      WorkflowNodeKind.mergeVideo ||
+      WorkflowNodeKind.postFacebook ||
+      WorkflowNodeKind.postYoutube ||
+      WorkflowNodeKind.postTiktok ||
+      WorkflowNodeKind.postInstagram ||
+      WorkflowNodeKind.frame => node,
+    };
+  }
+
+  bool _canCollapseNode(WorkflowNodeKind kind) {
+    return kind == WorkflowNodeKind.prompt ||
+        kind == WorkflowNodeKind.uploadMedia;
   }
 
   void _commitGraphState(

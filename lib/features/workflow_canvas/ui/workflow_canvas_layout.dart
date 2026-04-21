@@ -5,17 +5,23 @@ import '../data/workflow_canvas_models.dart';
 const double workflowDetailScaleThreshold = 0.2;
 const double workflowNodeCornerRadius = 8;
 const double workflowNodeHeaderHeight = 48;
-const double workflowPortStartY = 82;
 const double workflowPortSpacing = 34;
+const double workflowNodeBodyTopPadding = 17;
+const double workflowPortStartY =
+    workflowNodeHeaderHeight +
+    workflowNodeBodyTopPadding +
+    workflowPortSpacing / 2;
 const double workflowPortRadius = 8;
 const double workflowNodeMaxAutoWidth = 520;
 const double workflowNodeBodyHorizontalPadding = 32;
-const double workflowNodeBodyTopPadding = 50;
 const double workflowNodeBodyBottomPadding = 14;
+const double workflowNodeSectionGap = 12;
 const double workflowNodeMediaPreviewHeight = 150;
 const double workflowNodeMediaPreviewGap = 8;
 const double workflowNodeBottomSafetyPadding = 22;
 const double workflowNodeBodyOverflowGuard = 8;
+const double workflowNodeCollapsedPromptHeight = 150;
+const double workflowNodeCollapsedUploadHeight = 126;
 
 Offset workflowPortAnchor(
   WorkflowNode node,
@@ -66,9 +72,27 @@ Size workflowFittedNodeSize(WorkflowNode node, {required Size minimumSize}) {
   );
 }
 
+Size workflowNodeMinimumSize(WorkflowNode node, {required Size templateSize}) {
+  if (!node.data.isCollapsed) {
+    return templateSize;
+  }
+  return switch (node.kind) {
+    WorkflowNodeKind.prompt => Size(
+      templateSize.width,
+      workflowNodeCollapsedPromptHeight,
+    ),
+    WorkflowNodeKind.uploadMedia => Size(
+      templateSize.width,
+      workflowNodeCollapsedUploadHeight,
+    ),
+    _ => templateSize,
+  };
+}
+
 double _desiredNodeWidth(WorkflowNode node, double minimumWidth) {
   final measuredTextWidth = _maxDouble([
     _measureSingleLineWidth(node.title, _headerTextStyle),
+    _desiredPortRowsWidth(node),
     for (final line in node.bodyLines)
       _measureSingleLineWidth(line, _bodyStyle),
     if (node.warning case final warning?)
@@ -76,8 +100,9 @@ double _desiredNodeWidth(WorkflowNode node, double minimumWidth) {
     if (node.footer case final footer?)
       _measureSingleLineWidth(footer, _bodyStyle),
     for (final chip in node.chips) _measureSingleLineWidth(chip, _chipStyle),
-    if (node.data.mediaAsset case final media?)
-      _measureSingleLineWidth(media.name, _bodyStyle),
+    if (_showsMediaPreview(node))
+      if (node.data.mediaAsset case final media?)
+        _measureSingleLineWidth(media.name, _bodyStyle),
   ]);
   final desiredWidth = measuredTextWidth + workflowNodeBodyHorizontalPadding;
   return desiredWidth.clamp(minimumWidth, workflowNodeMaxAutoWidth).toDouble();
@@ -85,7 +110,18 @@ double _desiredNodeWidth(WorkflowNode node, double minimumWidth) {
 
 double _desiredBodyContentHeight(WorkflowNode node, double maxWidth) {
   var height = 0.0;
-  final media = node.data.mediaAsset;
+  final portRows = _portRowCount(node);
+  if (portRows > 0) {
+    height += portRows * workflowPortSpacing;
+  }
+
+  final media = _showsMediaPreview(node) ? node.data.mediaAsset : null;
+  final hasMainContent =
+      media != null || node.bodyLines.isNotEmpty || node.warning != null;
+  if (portRows > 0 && hasMainContent) {
+    height += workflowNodeSectionGap;
+  }
+
   if (media != null) {
     height += workflowNodeMediaPreviewHeight + workflowNodeMediaPreviewGap;
   }
@@ -111,6 +147,48 @@ double _desiredBodyContentHeight(WorkflowNode node, double maxWidth) {
   }
 
   return height;
+}
+
+bool _showsMediaPreview(WorkflowNode node) {
+  return node.data.mediaAsset != null &&
+      !(node.kind == WorkflowNodeKind.uploadMedia && node.data.isCollapsed);
+}
+
+double _desiredPortRowsWidth(WorkflowNode node) {
+  final rows = _portRowCount(node);
+  var width = 0.0;
+  for (var index = 0; index < rows; index++) {
+    final inputWidth = index < node.inputPorts.length
+        ? _measureSingleLineWidth(
+            _formatPortLabel(node.inputPorts[index]),
+            _portLabelStyle,
+          )
+        : 0.0;
+    final outputWidth = index < node.outputPorts.length
+        ? _measureSingleLineWidth(
+            _formatPortLabel(node.outputPorts[index]),
+            _portLabelStyle,
+          )
+        : 0.0;
+    final rowWidth = inputWidth + outputWidth + 24;
+    if (rowWidth > width) {
+      width = rowWidth;
+    }
+  }
+  return width;
+}
+
+int _portRowCount(WorkflowNode node) {
+  return node.inputPorts.length > node.outputPorts.length
+      ? node.inputPorts.length
+      : node.outputPorts.length;
+}
+
+String _formatPortLabel(WorkflowPort port) {
+  if (!port.isOptional) {
+    return port.label;
+  }
+  return '${port.label} (opt)';
 }
 
 double _measureChipRowsHeight(List<String> chips, double maxWidth) {
@@ -164,6 +242,7 @@ const TextStyle _headerTextStyle = TextStyle(
   fontWeight: FontWeight.w800,
 );
 const TextStyle _bodyStyle = TextStyle(fontSize: 13, height: 1.35);
+const TextStyle _portLabelStyle = TextStyle(fontSize: 13, height: 1);
 const TextStyle _warningStyle = TextStyle(fontSize: 14);
 const TextStyle _chipStyle = TextStyle(
   fontSize: 12,

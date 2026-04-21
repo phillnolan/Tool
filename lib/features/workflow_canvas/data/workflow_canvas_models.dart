@@ -81,6 +81,7 @@ final class WorkflowNodeData {
     this.durationSeconds = 5,
     this.delaySeconds = 5,
     this.downloadPath = '',
+    this.isCollapsed = false,
   });
 
   final String text;
@@ -92,6 +93,7 @@ final class WorkflowNodeData {
   final int durationSeconds;
   final int delaySeconds;
   final String downloadPath;
+  final bool isCollapsed;
 
   factory WorkflowNodeData.fromJson(Map<String, Object?> json) {
     final media = json['mediaAsset'];
@@ -107,12 +109,13 @@ final class WorkflowNodeData {
       durationSeconds: _readOptionalInt(json['durationSeconds'], fallback: 5),
       delaySeconds: _readOptionalInt(json['delaySeconds'], fallback: 5),
       downloadPath: json['downloadPath'] as String? ?? '',
+      isCollapsed: json['isCollapsed'] as bool? ?? false,
     );
   }
 
   WorkflowNodeData copyWith({
     String? text,
-    Object? mediaAsset = _WorkflowNodeDataUnchanged.instance,
+    Object? mediaAsset = _WorkflowValueUnchanged.instance,
     String? model,
     String? aspectRatio,
     String? quality,
@@ -120,10 +123,11 @@ final class WorkflowNodeData {
     int? durationSeconds,
     int? delaySeconds,
     String? downloadPath,
+    bool? isCollapsed,
   }) {
     return WorkflowNodeData(
       text: text ?? this.text,
-      mediaAsset: identical(mediaAsset, _WorkflowNodeDataUnchanged.instance)
+      mediaAsset: identical(mediaAsset, _WorkflowValueUnchanged.instance)
           ? this.mediaAsset
           : mediaAsset as WorkflowMediaAsset?,
       model: model ?? this.model,
@@ -133,6 +137,7 @@ final class WorkflowNodeData {
       durationSeconds: durationSeconds ?? this.durationSeconds,
       delaySeconds: delaySeconds ?? this.delaySeconds,
       downloadPath: downloadPath ?? this.downloadPath,
+      isCollapsed: isCollapsed ?? this.isCollapsed,
     );
   }
 
@@ -147,6 +152,7 @@ final class WorkflowNodeData {
       'durationSeconds': durationSeconds,
       'delaySeconds': delaySeconds,
       'downloadPath': downloadPath,
+      'isCollapsed': isCollapsed,
     };
   }
 
@@ -161,7 +167,8 @@ final class WorkflowNodeData {
         other.count == count &&
         other.durationSeconds == durationSeconds &&
         other.delaySeconds == delaySeconds &&
-        other.downloadPath == downloadPath;
+        other.downloadPath == downloadPath &&
+        other.isCollapsed == isCollapsed;
   }
 
   @override
@@ -176,6 +183,7 @@ final class WorkflowNodeData {
       durationSeconds,
       delaySeconds,
       downloadPath,
+      isCollapsed,
     );
   }
 }
@@ -307,8 +315,8 @@ final class WorkflowNode {
     List<String>? bodyLines,
     List<String>? chips,
     WorkflowNodeData? data,
-    String? warning,
-    String? footer,
+    Object? warning = _WorkflowValueUnchanged.instance,
+    Object? footer = _WorkflowValueUnchanged.instance,
   }) {
     return WorkflowNode(
       id: id ?? this.id,
@@ -321,8 +329,12 @@ final class WorkflowNode {
       bodyLines: bodyLines ?? this.bodyLines,
       chips: chips ?? this.chips,
       data: data ?? this.data,
-      warning: warning ?? this.warning,
-      footer: footer ?? this.footer,
+      warning: identical(warning, _WorkflowValueUnchanged.instance)
+          ? this.warning
+          : warning as String?,
+      footer: identical(footer, _WorkflowValueUnchanged.instance)
+          ? this.footer
+          : footer as String?,
     );
   }
 
@@ -556,8 +568,8 @@ int _readOptionalInt(Object? value, {required int fallback}) {
   return fallback;
 }
 
-final class _WorkflowNodeDataUnchanged {
-  const _WorkflowNodeDataUnchanged._();
+final class _WorkflowValueUnchanged {
+  const _WorkflowValueUnchanged._();
 
-  static const instance = _WorkflowNodeDataUnchanged._();
+  static const instance = _WorkflowValueUnchanged._();
 }

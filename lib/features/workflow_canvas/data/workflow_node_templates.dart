@@ -81,8 +81,6 @@ WorkflowNodeTemplate workflowNodeTemplate(WorkflowNodeKind kind) {
           dataType: WorkflowDataType.text,
         ),
       ],
-      bodyLines: ['Double click de nhap prompt.'],
-      footer: 'Double click de nhap',
     ),
     WorkflowNodeKind.promptList => const WorkflowNodeTemplate(
       kind: WorkflowNodeKind.promptList,
@@ -344,8 +342,6 @@ WorkflowNodeTemplate workflowNodeTemplate(WorkflowNodeKind kind) {
           dataType: WorkflowDataType.stream,
         ),
       ],
-      chips: ['Sync'],
-      footer: 'Cho tat ca nhanh hoan tat',
     ),
     WorkflowNodeKind.postFacebook => const WorkflowNodeTemplate(
       kind: WorkflowNodeKind.postFacebook,

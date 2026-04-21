@@ -8,6 +8,7 @@ import '../workflow_canvas_layout.dart';
 
 typedef WorkflowNodeOptionSelected =
     void Function(WorkflowNode node, String optionId, String value);
+typedef WorkflowNodeAction = void Function(WorkflowNode node);
 
 class WorkflowNodeCard extends StatelessWidget {
   const WorkflowNodeCard({
@@ -20,6 +21,7 @@ class WorkflowNodeCard extends StatelessWidget {
     this.connectionStart,
     this.compatiblePortIds = const {},
     this.onOptionSelected,
+    this.onToggleCollapsed,
   });
 
   final WorkflowNode node;
@@ -30,6 +32,7 @@ class WorkflowNodeCard extends StatelessWidget {
   final WorkflowPortRef? connectionStart;
   final Set<String> compatiblePortIds;
   final WorkflowNodeOptionSelected? onOptionSelected;
+  final WorkflowNodeAction? onToggleCollapsed;
 
   @override
   Widget build(BuildContext context) {
@@ -74,6 +77,7 @@ class WorkflowNodeCard extends StatelessWidget {
                     node: node,
                     palette: palette,
                     runStatus: runStatus,
+                    onToggleCollapsed: onToggleCollapsed,
                   ),
                   Expanded(
                     child: _NodeBody(
@@ -88,8 +92,6 @@ class WorkflowNodeCard extends StatelessWidget {
           ),
           ..._buildPortDots(node.inputPorts, WorkflowPortDirection.input),
           ..._buildPortDots(node.outputPorts, WorkflowPortDirection.output),
-          ..._buildPortLabels(node.inputPorts, WorkflowPortDirection.input),
-          ..._buildPortLabels(node.outputPorts, WorkflowPortDirection.output),
         ],
       ),
     );
@@ -138,37 +140,6 @@ class WorkflowNodeCard extends StatelessWidget {
     ];
   }
 
-  List<Widget> _buildPortLabels(
-    List<WorkflowPort> ports,
-    WorkflowPortDirection direction,
-  ) {
-    return [
-      for (var index = 0; index < ports.length; index++)
-        Positioned(
-          left: direction == WorkflowPortDirection.input ? 18 : null,
-          right: direction == WorkflowPortDirection.output ? 18 : null,
-          top: workflowPortStartY + index * workflowPortSpacing - 10,
-          child: Text(
-            _formatPortLabel(ports[index]),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: SynthColors.mutedText,
-              fontSize: 13,
-              height: 1,
-            ),
-          ),
-        ),
-    ];
-  }
-
-  String _formatPortLabel(WorkflowPort port) {
-    if (!port.isOptional) {
-      return port.label;
-    }
-    return '${port.label} (opt)';
-  }
-
   Color _portBorderColor(WorkflowPort port, WorkflowPortDirection direction) {
     if (_isPortHovered(port, direction)) {
       return Colors.white;
@@ -202,11 +173,13 @@ class _NodeHeader extends StatelessWidget {
     required this.node,
     required this.palette,
     required this.runStatus,
+    this.onToggleCollapsed,
   });
 
   final WorkflowNode node;
   final WorkflowNodePalette palette;
   final WorkflowNodeRunStatus runStatus;
+  final WorkflowNodeAction? onToggleCollapsed;
 
   @override
   Widget build(BuildContext context) {
@@ -231,8 +204,50 @@ class _NodeHeader extends StatelessWidget {
               ),
             ),
           ),
+          if (_isCollapsibleNode(node)) ...[
+            const SizedBox(width: 6),
+            _HeaderIconButton(
+              icon: node.data.isCollapsed
+                  ? Icons.keyboard_arrow_down_rounded
+                  : Icons.keyboard_arrow_up_rounded,
+              tooltip: node.data.isCollapsed ? 'Expand' : 'Collapse',
+              color: palette.stroke,
+              onPressed: () => onToggleCollapsed?.call(node),
+            ),
+          ],
+          const SizedBox(width: 6),
           _RunStatusBadge(status: runStatus),
         ],
+      ),
+    );
+  }
+}
+
+class _HeaderIconButton extends StatelessWidget {
+  const _HeaderIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.color,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final Color color;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox.square(
+      dimension: 28,
+      child: IconButton(
+        tooltip: tooltip,
+        padding: EdgeInsets.zero,
+        visualDensity: VisualDensity.compact,
+        iconSize: 19,
+        color: color,
+        onPressed: onPressed,
+        icon: Icon(icon),
       ),
     );
   }
@@ -251,7 +266,7 @@ class _NodeBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final media = node.data.mediaAsset;
+    final media = _showsMediaPreview(node) ? node.data.mediaAsset : null;
     final options = _nodeOptionGroups(node);
     final hasMainContent =
         media != null || node.bodyLines.isNotEmpty || node.warning != null;
@@ -269,51 +284,13 @@ class _NodeBody extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (node.inputPorts.isNotEmpty || node.outputPorts.isNotEmpty)
+            _NodePortRows(node: node),
+          if ((node.inputPorts.isNotEmpty || node.outputPorts.isNotEmpty) &&
+              hasMainContent)
+            const SizedBox(height: workflowNodeSectionGap),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (media != null) ...[
-                  _MediaPreview(media: media, palette: palette),
-                  const SizedBox(height: workflowNodeMediaPreviewGap),
-                ],
-                if (node.bodyLines.isNotEmpty)
-                  for (final line in node.bodyLines)
-                    Text(
-                      line,
-                      softWrap: true,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        height: 1.35,
-                      ),
-                    ),
-                if (node.warning case final warning?)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.warning_amber_rounded,
-                          color: SynthColors.yellow,
-                          size: 16,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            warning,
-                            softWrap: true,
-                            style: const TextStyle(
-                              color: Color(0xFFFF9E9E),
-                              fontSize: 14,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
+            child: _NodeMainContent(node: node, media: media, palette: palette),
           ),
           if (hasMainContent && hasTrailingContent) const SizedBox(height: 10),
           if (options.isNotEmpty)
@@ -362,6 +339,145 @@ class _NodeBody extends StatelessWidget {
               style: const TextStyle(color: Colors.white, fontSize: 13),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _NodeMainContent extends StatelessWidget {
+  const _NodeMainContent({
+    required this.node,
+    required this.media,
+    required this.palette,
+  });
+
+  final WorkflowNode node;
+  final WorkflowMediaAsset? media;
+  final WorkflowNodePalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRect(
+      child: SingleChildScrollView(
+        primary: false,
+        physics: const ClampingScrollPhysics(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (media case final asset?) ...[
+              _MediaPreview(media: asset, palette: palette),
+              const SizedBox(height: workflowNodeMediaPreviewGap),
+            ],
+            if (node.bodyLines.isNotEmpty)
+              for (final line in node.bodyLines)
+                Text(
+                  line,
+                  softWrap: true,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    height: 1.35,
+                  ),
+                ),
+            if (node.warning case final warning?)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.warning_amber_rounded,
+                      color: SynthColors.yellow,
+                      size: 16,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        warning,
+                        softWrap: true,
+                        style: const TextStyle(
+                          color: Color(0xFFFF9E9E),
+                          fontSize: 14,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NodePortRows extends StatelessWidget {
+  const _NodePortRows({required this.node});
+
+  final WorkflowNode node;
+
+  @override
+  Widget build(BuildContext context) {
+    final rowCount = node.inputPorts.length > node.outputPorts.length
+        ? node.inputPorts.length
+        : node.outputPorts.length;
+    return Column(
+      children: [
+        for (var index = 0; index < rowCount; index++)
+          SizedBox(
+            height: workflowPortSpacing,
+            child: Row(
+              children: [
+                Expanded(
+                  child: _PortRowLabel(
+                    port: index < node.inputPorts.length
+                        ? node.inputPorts[index]
+                        : null,
+                    alignment: Alignment.centerLeft,
+                  ),
+                ),
+                const SizedBox(width: 24),
+                Expanded(
+                  child: _PortRowLabel(
+                    port: index < node.outputPorts.length
+                        ? node.outputPorts[index]
+                        : null,
+                    alignment: Alignment.centerRight,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _PortRowLabel extends StatelessWidget {
+  const _PortRowLabel({required this.port, required this.alignment});
+
+  final WorkflowPort? port;
+  final Alignment alignment;
+
+  @override
+  Widget build(BuildContext context) {
+    final port = this.port;
+    if (port == null) {
+      return const SizedBox.shrink();
+    }
+    return Align(
+      alignment: alignment,
+      child: Text(
+        _formatPortLabel(port),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textAlign: alignment == Alignment.centerRight
+            ? TextAlign.right
+            : TextAlign.left,
+        style: const TextStyle(
+          color: SynthColors.mutedText,
+          fontSize: 13,
+          height: 1,
+        ),
       ),
     );
   }
@@ -421,52 +537,146 @@ class _NodeOptionsBar extends StatelessWidget {
       runSpacing: 6,
       children: [
         for (final option in options)
-          PopupMenuButton<String>(
-            tooltip: option.label,
-            initialValue: option.value,
-            onSelected: (value) {
-              onOptionSelected?.call(node, option.id, value);
-            },
-            itemBuilder: (context) {
-              return [
-                for (final value in option.menuValues)
-                  PopupMenuItem(value: value, child: Text(value)),
-              ];
-            },
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: palette.stroke.withValues(alpha: 0.1),
-                border: Border.all(
-                  color: palette.stroke.withValues(alpha: 0.55),
-                ),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      option.value,
-                      style: TextStyle(
-                        color: palette.stroke,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        height: 1,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      Icons.expand_more_rounded,
-                      size: 13,
-                      color: palette.stroke,
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          _NodeOptionMenuButton(
+            node: node,
+            option: option,
+            palette: palette,
+            onOptionSelected: onOptionSelected,
           ),
       ],
+    );
+  }
+}
+
+class _NodeOptionMenuButton extends StatelessWidget {
+  const _NodeOptionMenuButton({
+    required this.node,
+    required this.option,
+    required this.palette,
+    this.onOptionSelected,
+  });
+
+  final WorkflowNode node;
+  final _NodeOptionGroup option;
+  final WorkflowNodePalette palette;
+  final WorkflowNodeOptionSelected? onOptionSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return MenuAnchor(
+      alignmentOffset: const Offset(0, 4),
+      consumeOutsideTap: false,
+      crossAxisUnconstrained: false,
+      style: MenuStyle(
+        alignment: AlignmentDirectional.bottomStart,
+        backgroundColor: const WidgetStatePropertyAll(SynthColors.surface),
+        elevation: const WidgetStatePropertyAll(8),
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(vertical: 4),
+        ),
+        side: WidgetStatePropertyAll(
+          BorderSide(color: palette.stroke.withValues(alpha: 0.5)),
+        ),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        ),
+      ),
+      menuChildren: [
+        for (final value in option.menuValues)
+          MenuItemButton(
+            requestFocusOnHover: false,
+            closeOnActivate: true,
+            style: MenuItemButton.styleFrom(
+              foregroundColor: Colors.white,
+              backgroundColor: Colors.transparent,
+              overlayColor: palette.stroke.withValues(alpha: 0.12),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              minimumSize: const Size(0, 28),
+              textStyle: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                height: 1,
+              ),
+              visualDensity: VisualDensity.compact,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              alignment: Alignment.centerLeft,
+            ),
+            onPressed: () {
+              onOptionSelected?.call(node, option.id, value);
+            },
+            child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      builder: (context, controller, child) {
+        return _NodeOptionChip(
+          option: option,
+          palette: palette,
+          isOpen: controller.isOpen,
+          onTap: () {
+            if (controller.isOpen) {
+              controller.close();
+            } else {
+              controller.open();
+            }
+          },
+        );
+      },
+    );
+  }
+}
+
+class _NodeOptionChip extends StatelessWidget {
+  const _NodeOptionChip({
+    required this.option,
+    required this.palette,
+    required this.isOpen,
+    required this.onTap,
+  });
+
+  final _NodeOptionGroup option;
+  final WorkflowNodePalette palette;
+  final bool isOpen;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: option.label,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(6),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 100),
+          decoration: BoxDecoration(
+            color: palette.stroke.withValues(alpha: isOpen ? 0.16 : 0.1),
+            border: Border.all(
+              color: palette.stroke.withValues(alpha: isOpen ? 0.75 : 0.55),
+            ),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                option.value,
+                style: TextStyle(
+                  color: palette.stroke,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  height: 1,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                isOpen ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                size: 13,
+                color: palette.stroke,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -586,6 +796,23 @@ List<_NodeOptionGroup> _nodeOptionGroups(WorkflowNode node) {
 String _nonEmpty(String value, {required String fallback}) {
   final trimmed = value.trim();
   return trimmed.isEmpty ? fallback : trimmed;
+}
+
+bool _isCollapsibleNode(WorkflowNode node) {
+  return node.kind == WorkflowNodeKind.prompt ||
+      node.kind == WorkflowNodeKind.uploadMedia;
+}
+
+bool _showsMediaPreview(WorkflowNode node) {
+  return node.data.mediaAsset != null &&
+      !(node.kind == WorkflowNodeKind.uploadMedia && node.data.isCollapsed);
+}
+
+String _formatPortLabel(WorkflowPort port) {
+  if (!port.isOptional) {
+    return port.label;
+  }
+  return '${port.label} (opt)';
 }
 
 class _MediaFallback extends StatelessWidget {
