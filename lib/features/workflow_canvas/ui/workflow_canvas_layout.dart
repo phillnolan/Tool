@@ -2,7 +2,7 @@ import 'dart:ui';
 
 import '../data/workflow_canvas_models.dart';
 
-const Size workflowCanvasExtent = Size(3400, 1500);
+const double workflowDetailScaleThreshold = 0.2;
 const double workflowNodeCornerRadius = 8;
 const double workflowNodeHeaderHeight = 48;
 const double workflowPortStartY = 82;

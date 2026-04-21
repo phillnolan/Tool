@@ -10,11 +10,17 @@ class WorkflowNodeCard extends StatelessWidget {
     required this.node,
     required this.isSelected,
     required this.isHovered,
+    required this.runStatus,
+    this.hoveredPortRef,
+    this.connectionStart,
   });
 
   final WorkflowNode node;
   final bool isSelected;
   final bool isHovered;
+  final WorkflowNodeRunStatus runStatus;
+  final WorkflowPortRef? hoveredPortRef;
+  final WorkflowPortRef? connectionStart;
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +57,7 @@ class WorkflowNodeCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _NodeHeader(node: node, palette: palette),
+                _NodeHeader(node: node, palette: palette, runStatus: runStatus),
                 Expanded(
                   child: _NodeBody(node: node, palette: palette),
                 ),
@@ -85,10 +91,24 @@ class WorkflowNodeCard extends StatelessWidget {
               index * workflowPortSpacing -
               workflowPortRadius,
           child: DecoratedBox(
+            key: ValueKey('${node.id}-${ports[index].id}'),
             decoration: BoxDecoration(
               color: workflowDataTypeColor(ports[index].dataType),
               shape: BoxShape.circle,
-              border: Border.all(color: const Color(0xFF12111E), width: 2),
+              border: Border.all(
+                color: _portBorderColor(ports[index], direction),
+                width: _isPortActive(ports[index], direction) ? 3 : 2,
+              ),
+              boxShadow: _isCompatibleTarget(ports[index], direction)
+                  ? [
+                      BoxShadow(
+                        color: workflowDataTypeColor(
+                          ports[index].dataType,
+                        ).withValues(alpha: 0.5),
+                        blurRadius: 12,
+                      ),
+                    ]
+                  : null,
             ),
             child: const SizedBox.square(dimension: workflowPortRadius * 2),
           ),
@@ -126,13 +146,51 @@ class WorkflowNodeCard extends StatelessWidget {
     }
     return '${port.label} (opt)';
   }
+
+  Color _portBorderColor(WorkflowPort port, WorkflowPortDirection direction) {
+    if (_isPortHovered(port, direction)) {
+      return Colors.white;
+    }
+    if (_isCompatibleTarget(port, direction)) {
+      return workflowDataTypeColor(port.dataType);
+    }
+    return const Color(0xFF12111E);
+  }
+
+  bool _isPortActive(WorkflowPort port, WorkflowPortDirection direction) {
+    return _isPortHovered(port, direction) ||
+        _isCompatibleTarget(port, direction);
+  }
+
+  bool _isPortHovered(WorkflowPort port, WorkflowPortDirection direction) {
+    final hovered = hoveredPortRef;
+    return hovered != null &&
+        hovered.nodeId == node.id &&
+        hovered.portId == port.id &&
+        hovered.direction == direction;
+  }
+
+  bool _isCompatibleTarget(WorkflowPort port, WorkflowPortDirection direction) {
+    final start = connectionStart;
+    if (start == null) {
+      return false;
+    }
+    return start.nodeId != node.id &&
+        start.direction != direction &&
+        start.dataType == port.dataType;
+  }
 }
 
 class _NodeHeader extends StatelessWidget {
-  const _NodeHeader({required this.node, required this.palette});
+  const _NodeHeader({
+    required this.node,
+    required this.palette,
+    required this.runStatus,
+  });
 
   final WorkflowNode node;
   final WorkflowNodePalette palette;
+  final WorkflowNodeRunStatus runStatus;
 
   @override
   Widget build(BuildContext context) {
@@ -157,11 +215,7 @@ class _NodeHeader extends StatelessWidget {
               ),
             ),
           ),
-          Icon(
-            Icons.info_outline_rounded,
-            color: Colors.white.withValues(alpha: 0.45),
-            size: 18,
-          ),
+          _RunStatusBadge(status: runStatus),
         ],
       ),
     );
@@ -261,5 +315,35 @@ class _NodeBody extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+class _RunStatusBadge extends StatelessWidget {
+  const _RunStatusBadge({required this.status});
+
+  final WorkflowNodeRunStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final (color, icon) = switch (status) {
+      WorkflowNodeRunStatus.idle => (
+        Colors.white.withValues(alpha: 0.45),
+        Icons.info_outline_rounded,
+      ),
+      WorkflowNodeRunStatus.queued => (
+        SynthColors.lavender,
+        Icons.hourglass_empty_rounded,
+      ),
+      WorkflowNodeRunStatus.running => (SynthColors.cyan, Icons.bolt_rounded),
+      WorkflowNodeRunStatus.success => (
+        SynthColors.mint,
+        Icons.check_circle_outline_rounded,
+      ),
+      WorkflowNodeRunStatus.error => (
+        SynthColors.red,
+        Icons.error_outline_rounded,
+      ),
+    };
+    return Icon(icon, color: color, size: 18);
   }
 }

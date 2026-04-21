@@ -2,37 +2,78 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import '../data/workflow_canvas_models.dart';
+import '../data/workflow_spatial_index.dart';
+import 'workflow_canvas_layout.dart';
 
-enum WorkflowCanvasInteraction { idle, panning, selecting, draggingNodes }
+enum WorkflowCanvasInteraction {
+  idle,
+  panning,
+  selecting,
+  draggingNodes,
+  connecting,
+}
 
 final class WorkflowCanvasState {
-  const WorkflowCanvasState({
+  WorkflowCanvasState({
+    required this.workflows,
+    required this.activeWorkflowId,
     required this.nodes,
     required this.connections,
     required this.scale,
     required this.viewportOffset,
     required this.selectedNodeIds,
     required this.interaction,
+    WorkflowSpatialIndex? spatialIndex,
+    this.nodeRunStatuses = const {},
     this.selectionRect,
     this.isSpacePressed = false,
+    this.isRunning = false,
+    this.isSaving = false,
     this.hoveredNodeId,
-  });
+    this.hoveredPortRef,
+    this.connectionDragStart,
+    this.connectionDragEnd,
+    this.lastPersistenceMessage,
+  }) : spatialIndex = spatialIndex ?? WorkflowSpatialIndex(nodes);
 
-  static const double minScale = 0.16;
-  static const double maxScale = 2.6;
-  static const Object _unchanged = Object();
+  static const double minScale = 0.01;
+  static const double maxScale = 1.5;
+  static const Object _unchanged = _WorkflowCanvasUnchanged();
 
+  final List<WorkflowDocument> workflows;
+  final String activeWorkflowId;
   final List<WorkflowNode> nodes;
   final List<WorkflowConnection> connections;
+  final WorkflowSpatialIndex spatialIndex;
   final double scale;
   final Offset viewportOffset;
   final Set<String> selectedNodeIds;
   final WorkflowCanvasInteraction interaction;
+  final Map<String, WorkflowNodeRunStatus> nodeRunStatuses;
   final Rect? selectionRect;
   final bool isSpacePressed;
+  final bool isRunning;
+  final bool isSaving;
   final String? hoveredNodeId;
+  final WorkflowPortRef? hoveredPortRef;
+  final WorkflowPortRef? connectionDragStart;
+  final Offset? connectionDragEnd;
+  final String? lastPersistenceMessage;
 
   bool get isPanning => interaction == WorkflowCanvasInteraction.panning;
+
+  bool get isConnecting =>
+      interaction == WorkflowCanvasInteraction.connecting &&
+      connectionDragStart != null;
+
+  WorkflowDocument? get activeWorkflow {
+    for (final workflow in workflows) {
+      if (workflow.id == activeWorkflowId) {
+        return workflow;
+      }
+    }
+    return null;
+  }
 
   Rect get workflowBounds {
     if (nodes.isEmpty) {
@@ -44,6 +85,41 @@ final class WorkflowCanvasState {
       bounds = bounds.expandToInclude(node.rect);
     }
     return bounds;
+  }
+
+  Rect visibleWorldRect(Size viewportSize, {double margin = 160}) {
+    if (viewportSize.isEmpty) {
+      return Rect.zero;
+    }
+    return Rect.fromPoints(
+      screenToCanvas(Offset.zero),
+      screenToCanvas(Offset(viewportSize.width, viewportSize.height)),
+    ).inflate(margin / scale);
+  }
+
+  List<WorkflowNode> queryVisibleNodes(Rect worldRect) {
+    return spatialIndex.query(worldRect);
+  }
+
+  bool isNodeFullyVisible(WorkflowNode node, Rect worldRect) {
+    return worldRect.left <= node.rect.left &&
+        worldRect.top <= node.rect.top &&
+        worldRect.right >= node.rect.right &&
+        worldRect.bottom >= node.rect.bottom;
+  }
+
+  List<WorkflowConnection> queryVisibleConnections(
+    Rect worldRect, {
+    Iterable<WorkflowNode>? visibleNodes,
+  }) {
+    final visibleNodeIds = (visibleNodes ?? queryVisibleNodes(worldRect))
+        .map((node) => node.id)
+        .toSet();
+    return [
+      for (final connection in connections)
+        if (_isConnectionVisible(connection, worldRect, visibleNodeIds))
+          connection,
+    ];
   }
 
   Offset screenToCanvas(Offset localPoint) {
@@ -64,43 +140,147 @@ final class WorkflowCanvasState {
   }
 
   WorkflowNode? nodeAtCanvasPosition(Offset canvasPoint) {
-    for (final node in nodes.reversed) {
-      if (node.rect.contains(canvasPoint)) {
-        return node;
+    return spatialIndex.hitTest(canvasPoint);
+  }
+
+  WorkflowPortRef? portAtCanvasPosition(Offset canvasPoint) {
+    final hitRadius = (workflowPortRadius + 8) / scale;
+    final candidates = spatialIndex
+        .query(Rect.fromCircle(center: canvasPoint, radius: hitRadius + 260))
+        .reversed;
+    for (final node in candidates) {
+      for (final port in node.inputPorts) {
+        final anchor = workflowPortAnchor(
+          node,
+          WorkflowPortDirection.input,
+          port.id,
+        );
+        if ((canvasPoint - anchor).distance <= hitRadius) {
+          return WorkflowPortRef(
+            nodeId: node.id,
+            portId: port.id,
+            direction: WorkflowPortDirection.input,
+            dataType: port.dataType,
+          );
+        }
+      }
+      for (final port in node.outputPorts) {
+        final anchor = workflowPortAnchor(
+          node,
+          WorkflowPortDirection.output,
+          port.id,
+        );
+        if ((canvasPoint - anchor).distance <= hitRadius) {
+          return WorkflowPortRef(
+            nodeId: node.id,
+            portId: port.id,
+            direction: WorkflowPortDirection.output,
+            dataType: port.dataType,
+          );
+        }
       }
     }
     return null;
   }
 
+  bool canConnectPorts(WorkflowPortRef from, WorkflowPortRef to) {
+    return from.nodeId != to.nodeId &&
+        from.direction != to.direction &&
+        from.dataType == to.dataType;
+  }
+
+  bool _isConnectionVisible(
+    WorkflowConnection connection,
+    Rect worldRect,
+    Set<String> visibleNodeIds,
+  ) {
+    if (visibleNodeIds.contains(connection.fromNodeId) ||
+        visibleNodeIds.contains(connection.toNodeId)) {
+      return true;
+    }
+
+    final fromNode = nodeById(connection.fromNodeId);
+    final toNode = nodeById(connection.toNodeId);
+    if (fromNode == null || toNode == null) {
+      return false;
+    }
+
+    final from = workflowPortAnchor(
+      fromNode,
+      WorkflowPortDirection.output,
+      connection.fromPortId,
+    );
+    final to = workflowPortAnchor(
+      toNode,
+      WorkflowPortDirection.input,
+      connection.toPortId,
+    );
+    return Rect.fromPoints(from, to).inflate(180).overlaps(worldRect);
+  }
+
   WorkflowCanvasState copyWith({
+    List<WorkflowDocument>? workflows,
+    String? activeWorkflowId,
     List<WorkflowNode>? nodes,
     List<WorkflowConnection>? connections,
+    WorkflowSpatialIndex? spatialIndex,
     double? scale,
     Offset? viewportOffset,
     Set<String>? selectedNodeIds,
     WorkflowCanvasInteraction? interaction,
+    Map<String, WorkflowNodeRunStatus>? nodeRunStatuses,
     Object? selectionRect = _unchanged,
     bool? isSpacePressed,
+    bool? isRunning,
+    bool? isSaving,
     Object? hoveredNodeId = _unchanged,
+    Object? hoveredPortRef = _unchanged,
+    Object? connectionDragStart = _unchanged,
+    Object? connectionDragEnd = _unchanged,
+    Object? lastPersistenceMessage = _unchanged,
   }) {
     return WorkflowCanvasState(
+      workflows: workflows ?? this.workflows,
+      activeWorkflowId: activeWorkflowId ?? this.activeWorkflowId,
       nodes: nodes ?? this.nodes,
       connections: connections ?? this.connections,
+      spatialIndex:
+          spatialIndex ??
+          (nodes == null ? this.spatialIndex : WorkflowSpatialIndex(nodes)),
       scale: scale ?? this.scale,
       viewportOffset: viewportOffset ?? this.viewportOffset,
       selectedNodeIds: selectedNodeIds ?? this.selectedNodeIds,
       interaction: interaction ?? this.interaction,
+      nodeRunStatuses: nodeRunStatuses ?? this.nodeRunStatuses,
       selectionRect: identical(selectionRect, _unchanged)
           ? this.selectionRect
           : selectionRect as Rect?,
       isSpacePressed: isSpacePressed ?? this.isSpacePressed,
+      isRunning: isRunning ?? this.isRunning,
+      isSaving: isSaving ?? this.isSaving,
       hoveredNodeId: identical(hoveredNodeId, _unchanged)
           ? this.hoveredNodeId
           : hoveredNodeId as String?,
+      hoveredPortRef: identical(hoveredPortRef, _unchanged)
+          ? this.hoveredPortRef
+          : hoveredPortRef as WorkflowPortRef?,
+      connectionDragStart: identical(connectionDragStart, _unchanged)
+          ? this.connectionDragStart
+          : connectionDragStart as WorkflowPortRef?,
+      connectionDragEnd: identical(connectionDragEnd, _unchanged)
+          ? this.connectionDragEnd
+          : connectionDragEnd as Offset?,
+      lastPersistenceMessage: identical(lastPersistenceMessage, _unchanged)
+          ? this.lastPersistenceMessage
+          : lastPersistenceMessage as String?,
     );
   }
 
   static double clampScale(double value) {
     return math.min(maxScale, math.max(minScale, value));
   }
+}
+
+final class _WorkflowCanvasUnchanged {
+  const _WorkflowCanvasUnchanged();
 }

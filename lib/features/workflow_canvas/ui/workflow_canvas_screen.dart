@@ -6,11 +6,28 @@ import 'workflow_canvas_colors.dart';
 import 'workflow_canvas_provider.dart';
 import 'widgets/workflow_canvas_view.dart';
 
-class WorkflowCanvasScreen extends ConsumerWidget {
+class WorkflowCanvasScreen extends ConsumerStatefulWidget {
   const WorkflowCanvasScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<WorkflowCanvasScreen> createState() =>
+      _WorkflowCanvasScreenState();
+}
+
+class _WorkflowCanvasScreenState extends ConsumerState<WorkflowCanvasScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      ref.read(workflowCanvasProvider.notifier).initializeStorage();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       body: Column(
         children: [
@@ -23,6 +40,12 @@ class WorkflowCanvasScreen extends ConsumerWidget {
                   child: Column(
                     children: [
                       _BuilderToolbar(
+                        workflowName:
+                            ref
+                                .watch(workflowCanvasProvider)
+                                .activeWorkflow
+                                ?.name ??
+                            'Workflow',
                         nodeCount: ref.watch(
                           workflowCanvasProvider.select(
                             (state) => state.nodes.length,
@@ -33,6 +56,24 @@ class WorkflowCanvasScreen extends ConsumerWidget {
                             (state) => state.selectedNodeIds.length,
                           ),
                         ),
+                        isRunning: ref.watch(
+                          workflowCanvasProvider.select(
+                            (state) => state.isRunning,
+                          ),
+                        ),
+                        isSaving: ref.watch(
+                          workflowCanvasProvider.select(
+                            (state) => state.isSaving,
+                          ),
+                        ),
+                        statusMessage: ref.watch(
+                          workflowCanvasProvider.select(
+                            (state) => state.lastPersistenceMessage,
+                          ),
+                        ),
+                        onRun: () => ref
+                            .read(workflowCanvasProvider.notifier)
+                            .runActiveWorkflow(),
                       ),
                       const Expanded(child: WorkflowCanvasView()),
                     ],
@@ -221,10 +262,23 @@ class _TopAction extends StatelessWidget {
 }
 
 class _BuilderToolbar extends StatelessWidget {
-  const _BuilderToolbar({required this.nodeCount, required this.selectedCount});
+  const _BuilderToolbar({
+    required this.workflowName,
+    required this.nodeCount,
+    required this.selectedCount,
+    required this.isRunning,
+    required this.isSaving,
+    required this.onRun,
+    this.statusMessage,
+  });
 
+  final String workflowName;
   final int nodeCount;
   final int selectedCount;
+  final bool isRunning;
+  final bool isSaving;
+  final VoidCallback onRun;
+  final String? statusMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -243,11 +297,27 @@ class _BuilderToolbar extends StatelessWidget {
                 borderRadius: BorderRadius.circular(8),
               ),
             ),
-            onPressed: () {},
-            icon: const Icon(Icons.play_arrow_rounded),
-            label: const Text(
-              'Chay Workflow',
-              style: TextStyle(fontWeight: FontWeight.w800),
+            onPressed: isRunning ? null : onRun,
+            icon: Icon(
+              isRunning ? Icons.bolt_rounded : Icons.play_arrow_rounded,
+            ),
+            label: Text(
+              isRunning ? 'Dang chay' : 'Chay Workflow',
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ),
+          const SizedBox(width: 16),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 220),
+            child: Text(
+              workflowName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w900,
+              ),
             ),
           ),
           const SizedBox(width: 16),
@@ -263,6 +333,20 @@ class _BuilderToolbar extends StatelessWidget {
             color: SynthColors.cyan,
           ),
           const Spacer(),
+          if (statusMessage case final message?)
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: Text(
+                isSaving ? 'Autosaving...' : message,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: isSaving ? SynthColors.yellow : SynthColors.mutedText,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
           IconButton(
             tooltip: 'Layout',
             onPressed: () {},
@@ -322,11 +406,12 @@ class _MetricPill extends StatelessWidget {
   }
 }
 
-class _WorkflowSidebar extends StatelessWidget {
+class _WorkflowSidebar extends ConsumerWidget {
   const _WorkflowSidebar();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(workflowCanvasProvider);
     return Container(
       width: 280,
       color: SynthColors.sidebar,
@@ -411,23 +496,90 @@ class _WorkflowSidebar extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: const [
-                _SidebarSectionTitle('WORKFLOWS'),
-                _WorkflowRow(
-                  name: 'Untitled Workflow',
-                  count: '9 nodes',
-                  active: true,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(child: _SidebarSectionTitle('WORKFLOWS')),
+                    _SidebarIconButton(
+                      icon: Icons.add_rounded,
+                      tooltip: 'New workflow',
+                      onPressed: () => ref
+                          .read(workflowCanvasProvider.notifier)
+                          .createWorkflow(),
+                    ),
+                    _SidebarIconButton(
+                      icon: Icons.file_upload_outlined,
+                      tooltip: 'Import workflow',
+                      onPressed: () => ref
+                          .read(workflowCanvasProvider.notifier)
+                          .importWorkflow(),
+                    ),
+                    _SidebarIconButton(
+                      icon: Icons.file_download_outlined,
+                      tooltip: 'Export active workflow',
+                      onPressed: () => ref
+                          .read(workflowCanvasProvider.notifier)
+                          .exportActiveWorkflow(),
+                    ),
+                  ],
                 ),
-                SizedBox(height: 8),
-                _WorkflowRow(name: 'Untitled Workflow', count: '3 nodes'),
-                SizedBox(height: 8),
-                _WorkflowRow(name: 'Untitled Workflow', count: '15 nodes'),
+                for (final workflow in state.workflows) ...[
+                  _WorkflowRow(
+                    name: workflow.name,
+                    count: '${workflow.graph.nodes.length} nodes',
+                    active: workflow.id == state.activeWorkflowId,
+                    onTap: () => ref
+                        .read(workflowCanvasProvider.notifier)
+                        .selectWorkflow(workflow.id),
+                    onRename: () => _showRenameDialog(context, ref, workflow),
+                  ),
+                  const SizedBox(height: 8),
+                ],
               ],
             ),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _showRenameDialog(
+    BuildContext context,
+    WidgetRef ref,
+    WorkflowDocument workflow,
+  ) async {
+    final controller = TextEditingController(text: workflow.name);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          backgroundColor: SynthColors.surface,
+          title: const Text('Rename workflow'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'Workflow name'),
+            onSubmitted: (value) => Navigator.of(context).pop(value),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(controller.text),
+              child: const Text('Save'),
+            ),
+          ],
+        );
+      },
+    );
+    controller.dispose();
+
+    if (name == null) {
+      return;
+    }
+    ref.read(workflowCanvasProvider.notifier).renameWorkflow(workflow.id, name);
   }
 }
 
@@ -462,61 +614,118 @@ class _PaletteTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = workflowNodePalette(kind);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: SizedBox(
-        height: 52,
-        child: Tooltip(
-          message: 'Add $label',
-          child: Material(
-            color: SynthColors.elevated.withValues(alpha: 0.52),
-            clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(
-              side: BorderSide(
-                color: SynthColors.border.withValues(alpha: 0.38),
-              ),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: InkWell(
-              hoverColor: SynthColors.hover,
-              onTap: () =>
-                  ref.read(workflowCanvasProvider.notifier).addNode(kind),
-              child: Row(
-                children: [
-                  Container(
-                    width: 4,
-                    height: double.infinity,
-                    decoration: BoxDecoration(
-                      color: palette.stroke,
-                      borderRadius: const BorderRadius.only(
-                        topLeft: Radius.circular(8),
-                        bottomLeft: Radius.circular(8),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Icon(palette.icon, color: palette.stroke, size: 20),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: SynthColors.softText,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                ],
-              ),
-            ),
+    return Draggable<WorkflowNodeKind>(
+      data: kind,
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      feedback: Material(
+        color: Colors.transparent,
+        child: SizedBox(
+          width: 248,
+          height: 52,
+          child: _PaletteTileVisual(
+            label: label,
+            palette: palette,
+            isDragging: true,
           ),
         ),
       ),
+      childWhenDragging: Opacity(
+        opacity: 0.45,
+        child: _PaletteTileVisual(label: label, palette: palette),
+      ),
+      child: Tooltip(
+        message: 'Drag or click to add $label',
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => ref.read(workflowCanvasProvider.notifier).addNode(kind),
+          child: _PaletteTileVisual(label: label, palette: palette),
+        ),
+      ),
+    );
+  }
+}
+
+class _PaletteTileVisual extends StatelessWidget {
+  const _PaletteTileVisual({
+    required this.label,
+    required this.palette,
+    this.isDragging = false,
+  });
+
+  final String label;
+  final WorkflowNodePalette palette;
+  final bool isDragging;
+
+  @override
+  Widget build(BuildContext context) {
+    final tile = Container(
+      height: 52,
+      decoration: BoxDecoration(
+        color: SynthColors.elevated.withValues(alpha: isDragging ? 0.92 : 0.52),
+        border: Border.all(color: SynthColors.border.withValues(alpha: 0.38)),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 4,
+            height: double.infinity,
+            decoration: BoxDecoration(
+              color: palette.stroke,
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(8),
+                bottomLeft: Radius.circular(8),
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Icon(palette.icon, color: palette.stroke, size: 20),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: SynthColors.softText,
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+        ],
+      ),
+    );
+
+    if (isDragging) {
+      return tile;
+    }
+    return Padding(padding: const EdgeInsets.only(bottom: 8), child: tile);
+  }
+}
+
+class _SidebarIconButton extends StatelessWidget {
+  const _SidebarIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: tooltip,
+      visualDensity: VisualDensity.compact,
+      iconSize: 18,
+      color: SynthColors.mutedText,
+      onPressed: onPressed,
+      icon: Icon(icon),
     );
   }
 }
@@ -525,51 +734,67 @@ class _WorkflowRow extends StatelessWidget {
   const _WorkflowRow({
     required this.name,
     required this.count,
+    required this.onTap,
+    required this.onRename,
     this.active = false,
   });
 
   final String name;
   final String count;
+  final VoidCallback onTap;
+  final VoidCallback onRename;
   final bool active;
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: active ? SynthColors.elevated : Colors.transparent,
-        border: Border.all(
+    return Material(
+      color: active ? SynthColors.elevated : Colors.transparent,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(
           color: active
               ? SynthColors.purple
               : SynthColors.border.withValues(alpha: 0.35),
         ),
         borderRadius: BorderRadius.circular(8),
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              count,
-              style: const TextStyle(
-                color: SynthColors.mutedText,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
+              const SizedBox(width: 8),
+              Text(
+                count,
+                style: const TextStyle(
+                  color: SynthColors.mutedText,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-            ),
-          ],
+              IconButton(
+                tooltip: 'Rename',
+                visualDensity: VisualDensity.compact,
+                iconSize: 16,
+                color: SynthColors.mutedText,
+                onPressed: onRename,
+                icon: const Icon(Icons.edit_outlined),
+              ),
+            ],
+          ),
         ),
       ),
     );

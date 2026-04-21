@@ -1,13 +1,156 @@
 import 'dart:ui';
 
 import 'workflow_canvas_models.dart';
+import 'workflow_canvas_storage_service.dart';
 
 abstract interface class WorkflowCanvasRepository {
   WorkflowGraph loadInitialGraph();
+
+  List<WorkflowDocument> buildDefaultWorkflows();
+
+  Future<List<WorkflowDocument>> loadWorkflows();
+
+  Future<void> saveWorkflows(List<WorkflowDocument> workflows);
+
+  Future<WorkflowDocument?> importWorkflow();
+
+  Future<String?> exportWorkflow(WorkflowDocument workflow);
 }
 
 final class LocalWorkflowCanvasRepository implements WorkflowCanvasRepository {
-  const LocalWorkflowCanvasRepository();
+  const LocalWorkflowCanvasRepository({
+    this.storageService = const WorkflowCanvasStorageService(),
+  });
+
+  final WorkflowCanvasStorageService storageService;
+
+  @override
+  List<WorkflowDocument> buildDefaultWorkflows() {
+    final now = DateTime.now();
+    return [
+      WorkflowDocument(
+        id: 'workflow-main',
+        name: 'Untitled Workflow',
+        graph: loadInitialGraph(),
+        updatedAt: now,
+      ),
+      WorkflowDocument(
+        id: 'workflow-empty',
+        name: 'Draft Workflow',
+        graph: const WorkflowGraph(nodes: [], connections: []),
+        updatedAt: now,
+      ),
+      WorkflowDocument(
+        id: 'workflow-publish',
+        name: 'Publish Flow',
+        graph: const WorkflowGraph(
+          nodes: [
+            WorkflowNode(
+              id: 'publish-video',
+              kind: WorkflowNodeKind.uploadMedia,
+              title: 'Upload Media',
+              position: Offset(180, 260),
+              size: Size(300, 180),
+              inputPorts: [],
+              outputPorts: [
+                WorkflowPort(
+                  id: 'media',
+                  label: 'media',
+                  direction: WorkflowPortDirection.output,
+                  dataType: WorkflowDataType.media,
+                ),
+              ],
+              bodyLines: ['Video nguon can dang.'],
+            ),
+            WorkflowNode(
+              id: 'publish-caption',
+              kind: WorkflowNodeKind.prompt,
+              title: 'Text / Prompt',
+              position: Offset(180, 520),
+              size: Size(320, 220),
+              inputPorts: [],
+              outputPorts: [
+                WorkflowPort(
+                  id: 'text',
+                  label: 'text',
+                  direction: WorkflowPortDirection.output,
+                  dataType: WorkflowDataType.text,
+                ),
+              ],
+              bodyLines: ['Caption ngan gon cho bai dang.'],
+            ),
+            WorkflowNode(
+              id: 'publish-youtube',
+              kind: WorkflowNodeKind.postYoutube,
+              title: 'Post YouTube',
+              position: Offset(640, 380),
+              size: Size(340, 220),
+              inputPorts: [
+                WorkflowPort(
+                  id: 'video',
+                  label: 'video',
+                  direction: WorkflowPortDirection.input,
+                  dataType: WorkflowDataType.video,
+                  isOptional: true,
+                ),
+                WorkflowPort(
+                  id: 'caption',
+                  label: 'caption',
+                  direction: WorkflowPortDirection.input,
+                  dataType: WorkflowDataType.text,
+                  isOptional: true,
+                ),
+              ],
+              outputPorts: [
+                WorkflowPort(
+                  id: 'stream-out',
+                  label: 'stream_out',
+                  direction: WorkflowPortDirection.output,
+                  dataType: WorkflowDataType.stream,
+                ),
+              ],
+              chips: ['Shorts', 'Public'],
+            ),
+          ],
+          connections: [
+            WorkflowConnection(
+              id: 'caption-to-youtube',
+              fromNodeId: 'publish-caption',
+              fromPortId: 'text',
+              toNodeId: 'publish-youtube',
+              toPortId: 'caption',
+              dataType: WorkflowDataType.text,
+            ),
+          ],
+        ),
+        updatedAt: now,
+      ),
+    ];
+  }
+
+  @override
+  Future<List<WorkflowDocument>> loadWorkflows() async {
+    final workflows = await storageService.readAutosavedWorkflows();
+    if (workflows == null || workflows.isEmpty) {
+      return buildDefaultWorkflows();
+    }
+    return workflows;
+  }
+
+  @override
+  Future<void> saveWorkflows(List<WorkflowDocument> workflows) {
+    return storageService.writeAutosavedWorkflows(workflows);
+  }
+
+  @override
+  Future<WorkflowDocument?> importWorkflow() {
+    return storageService.importWorkflow();
+  }
+
+  @override
+  Future<String?> exportWorkflow(WorkflowDocument workflow) {
+    return storageService.exportWorkflow(workflow);
+  }
 
   @override
   WorkflowGraph loadInitialGraph() {

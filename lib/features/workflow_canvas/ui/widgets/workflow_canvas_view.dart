@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:window_manager/window_manager.dart';
 
+import '../../data/workflow_canvas_models.dart';
 import '../workflow_canvas_colors.dart';
 import '../workflow_canvas_layout.dart';
 import '../workflow_canvas_provider.dart';
@@ -12,7 +15,7 @@ import '../workflow_canvas_state.dart';
 import 'workflow_canvas_painters.dart';
 import 'workflow_node_card.dart';
 
-enum _CanvasDragMode { none, pan, selection, nodes }
+enum _CanvasDragMode { none, pan, selection, nodes, connection }
 
 class WorkflowCanvasView extends ConsumerStatefulWidget {
   const WorkflowCanvasView({super.key});
@@ -23,7 +26,13 @@ class WorkflowCanvasView extends ConsumerStatefulWidget {
 
 class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
   final FocusNode _focusNode = FocusNode(debugLabel: 'Workflow canvas');
+  final GlobalKey _dropTargetKey = GlobalKey(
+    debugLabel: 'Workflow drop target',
+  );
+  final Map<String, _CachedNodeWidget> _nodeWidgetCache = {};
   _CanvasDragMode _dragMode = _CanvasDragMode.none;
+  List<_NodeWidgetSignature> _nodeLayerSignature = const [];
+  Widget _nodeLayerChild = const SizedBox.shrink();
   Offset? _lastPointerLocal;
   Size _viewportSize = Size.zero;
 
@@ -40,6 +49,30 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
     return LayoutBuilder(
       builder: (context, constraints) {
         _viewportSize = Size(constraints.maxWidth, constraints.maxHeight);
+        final visibleWorldRect = state.visibleWorldRect(
+          _viewportSize,
+          margin: 0,
+        );
+        final visibleNodes = state.queryVisibleNodes(visibleWorldRect);
+        final visibleConnections = state.queryVisibleConnections(
+          visibleWorldRect,
+          visibleNodes: visibleNodes,
+        );
+        final isLodMode = state.scale < workflowDetailScaleThreshold;
+        final fullyVisibleNodes = <WorkflowNode>[];
+        final partiallyVisibleNodes = <WorkflowNode>[];
+        for (final node in visibleNodes) {
+          if (state.isNodeFullyVisible(node, visibleWorldRect)) {
+            fullyVisibleNodes.add(node);
+          } else {
+            partiallyVisibleNodes.add(node);
+          }
+        }
+        final paintedNodes = isLodMode ? visibleNodes : partiallyVisibleNodes;
+        final fullDetailNodes = isLodMode
+            ? const <WorkflowNode>[]
+            : fullyVisibleNodes;
+        final lodNodeIds = {for (final node in paintedNodes) node.id};
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) {
             return;
@@ -49,109 +82,147 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
               .applyInitialViewport(_viewportSize);
         });
 
-        return KeyboardListener(
-          focusNode: _focusNode,
-          autofocus: true,
-          onKeyEvent: _handleKeyEvent,
-          child: MouseRegion(
-            cursor: _cursorFor(state),
-            onHover: _handleHover,
-            onExit: (_) =>
-                ref.read(workflowCanvasProvider.notifier).setHoveredNode(null),
-            child: Listener(
-              behavior: HitTestBehavior.opaque,
-              onPointerSignal: _handlePointerSignal,
-              onPointerPanZoomUpdate: _handlePointerPanZoomUpdate,
-              onPointerDown: _handlePointerDown,
-              onPointerMove: _handlePointerMove,
-              onPointerUp: _handlePointerUp,
-              onPointerCancel: _handlePointerCancel,
-              child: ClipRect(
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: CustomPaint(
-                        painter: WorkflowGridPainter(
-                          scale: state.scale,
-                          offset: state.viewportOffset,
-                        ),
-                      ),
-                    ),
-                    Positioned.fill(
-                      child: CustomPaint(
-                        painter: WorkflowConnectionPainter(state: state),
-                      ),
-                    ),
-                    Transform(
-                      transform: Matrix4.identity()
-                        ..translateByDouble(
-                          state.viewportOffset.dx,
-                          state.viewportOffset.dy,
-                          0,
-                          1,
-                        )
-                        ..scaleByDouble(state.scale, state.scale, 1, 1),
-                      child: SizedBox(
-                        width: workflowCanvasExtent.width,
-                        height: workflowCanvasExtent.height,
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            for (final node in state.nodes)
-                              Positioned(
-                                left: node.position.dx,
-                                top: node.position.dy,
-                                width: node.size.width,
-                                height: node.size.height,
-                                child: WorkflowNodeCard(
-                                  node: node,
-                                  isSelected: state.selectedNodeIds.contains(
-                                    node.id,
-                                  ),
-                                  isHovered: state.hoveredNodeId == node.id,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (state.selectionRect case final selectionRect?)
-                      Positioned.fromRect(
-                        rect: _normalizeRect(selectionRect),
-                        child: IgnorePointer(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: SynthColors.cyan.withValues(alpha: 0.09),
-                              border: Border.all(
-                                color: SynthColors.cyan.withValues(alpha: 0.78),
+        return DragTarget<WorkflowNodeKind>(
+          key: _dropTargetKey,
+          onWillAcceptWithDetails: (_) => true,
+          onAcceptWithDetails: _handleNodeDropped,
+          builder: (context, candidateData, rejectedData) {
+            return KeyboardListener(
+              focusNode: _focusNode,
+              autofocus: true,
+              onKeyEvent: _handleKeyEvent,
+              child: MouseRegion(
+                cursor: _cursorFor(state),
+                onHover: _handleHover,
+                onExit: (_) {
+                  final notifier = ref.read(workflowCanvasProvider.notifier);
+                  notifier
+                    ..setHoveredNode(null)
+                    ..setHoveredPort(null);
+                },
+                child: Listener(
+                  behavior: HitTestBehavior.opaque,
+                  onPointerSignal: _handlePointerSignal,
+                  onPointerPanZoomUpdate: _handlePointerPanZoomUpdate,
+                  onPointerDown: _handlePointerDown,
+                  onPointerMove: _handlePointerMove,
+                  onPointerUp: _handlePointerUp,
+                  onPointerCancel: _handlePointerCancel,
+                  child: ClipRect(
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: RepaintBoundary(
+                            child: CustomPaint(
+                              isComplex: true,
+                              willChange: true,
+                              painter: WorkflowGridPainter(
+                                scale: state.scale,
+                                offset: state.viewportOffset,
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    Positioned(
-                      left: 18,
-                      top: 18,
-                      child: _CanvasControls(
-                        scale: state.scale,
-                        onFit: () => ref
-                            .read(workflowCanvasProvider.notifier)
-                            .fitWorkflow(_viewportSize),
-                        onZoomIn: () => _zoomAroundViewportCenter(1.16),
-                        onZoomOut: () => _zoomAroundViewportCenter(1 / 1.16),
-                      ),
+                        Positioned.fill(
+                          child: RepaintBoundary(
+                            child: CustomPaint(
+                              isComplex: true,
+                              willChange: true,
+                              painter: WorkflowScenePainter(
+                                state: state,
+                                visibleNodes: paintedNodes,
+                                visibleConnections: visibleConnections,
+                                lodNodeIds: lodNodeIds,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (fullDetailNodes.isNotEmpty)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: Transform(
+                                transform: Matrix4.identity()
+                                  ..translateByDouble(
+                                    state.viewportOffset.dx,
+                                    state.viewportOffset.dy,
+                                    0,
+                                    1,
+                                  )
+                                  ..scaleByDouble(
+                                    state.scale,
+                                    state.scale,
+                                    1,
+                                    1,
+                                  ),
+                                child: _cachedNodeLayer(state, fullDetailNodes),
+                              ),
+                            ),
+                          ),
+                        if (state.selectionRect case final selectionRect?)
+                          Positioned.fromRect(
+                            rect: _normalizeRect(selectionRect),
+                            child: IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: SynthColors.cyan.withValues(
+                                    alpha: 0.09,
+                                  ),
+                                  border: Border.all(
+                                    color: SynthColors.cyan.withValues(
+                                      alpha: 0.78,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (candidateData.isNotEmpty)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: SynthColors.cyan.withValues(
+                                    alpha: 0.05,
+                                  ),
+                                  border: Border.all(
+                                    color: SynthColors.cyan.withValues(
+                                      alpha: 0.36,
+                                    ),
+                                    width: 2,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        Positioned(
+                          left: 18,
+                          top: 18,
+                          child: _CanvasControls(
+                            scale: state.scale,
+                            onFit: () => ref
+                                .read(workflowCanvasProvider.notifier)
+                                .fitWorkflow(_viewportSize),
+                            onZoomIn: () => _zoomAroundViewportCenter(1.16),
+                            onZoomOut: () =>
+                                _zoomAroundViewportCenter(1 / 1.16),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ),
+            );
+          },
         );
       },
     );
   }
 
   MouseCursor _cursorFor(WorkflowCanvasState state) {
+    if (state.isConnecting || state.hoveredPortRef != null) {
+      return SystemMouseCursors.precise;
+    }
     if (state.isPanning) {
       return SystemMouseCursors.grabbing;
     }
@@ -188,7 +259,11 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
     if (isModifierPressed && event.logicalKey == LogicalKeyboardKey.keyA) {
       notifier.selectAll();
     } else if (event.logicalKey == LogicalKeyboardKey.escape) {
-      notifier.clearSelection();
+      if (keyboard.isShiftPressed) {
+        unawaited(windowManager.destroy());
+      } else {
+        unawaited(windowManager.minimize());
+      }
     } else if (isModifierPressed &&
         (event.logicalKey == LogicalKeyboardKey.equal ||
             event.logicalKey == LogicalKeyboardKey.numpadAdd)) {
@@ -253,12 +328,25 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
       return;
     }
 
-    final node = state.nodeAtCanvasPosition(
-      state.screenToCanvas(event.localPosition),
-    );
+    final canvasPoint = state.screenToCanvas(event.localPosition);
+    final portRef = state.portAtCanvasPosition(canvasPoint);
+    if (portRef != null) {
+      _dragMode = _CanvasDragMode.connection;
+      notifier.beginConnectionDrag(portRef, event.localPosition);
+      return;
+    }
+
+    final node = state.nodeAtCanvasPosition(canvasPoint);
     final additive = _isSelectionModifierPressed();
     if (node != null) {
       final wasSelected = state.selectedNodeIds.contains(node.id);
+      if (_isCopyModifierPressed() && wasSelected) {
+        notifier.copySelectedNodesForDrag();
+        _dragMode = _CanvasDragMode.nodes;
+        notifier.beginNodeDrag();
+        return;
+      }
+
       notifier.selectNode(node.id, additive: additive, toggle: additive);
       if (additive && wasSelected) {
         _dragMode = _CanvasDragMode.none;
@@ -290,6 +378,9 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
         notifier.updateSelection(event.localPosition);
       case _CanvasDragMode.nodes:
         notifier.moveSelectedNodes(delta);
+      case _CanvasDragMode.connection:
+        notifier.updateConnectionDrag(event.localPosition);
+        _handleHover(event);
       case _CanvasDragMode.none:
         _handleHover(event);
     }
@@ -298,6 +389,17 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
   }
 
   void _handlePointerUp(PointerUpEvent event) {
+    if (_dragMode == _CanvasDragMode.connection) {
+      final state = ref.read(workflowCanvasProvider);
+      final targetPort = state.portAtCanvasPosition(
+        state.screenToCanvas(event.localPosition),
+      );
+      ref.read(workflowCanvasProvider.notifier).endConnectionDrag(targetPort);
+      _dragMode = _CanvasDragMode.none;
+      _lastPointerLocal = null;
+      _handleHover(event);
+      return;
+    }
     _finishDrag();
     _handleHover(event);
   }
@@ -315,6 +417,8 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
         notifier.endSelection();
       case _CanvasDragMode.nodes:
         notifier.endNodeDrag();
+      case _CanvasDragMode.connection:
+        notifier.endConnectionDrag(null);
       case _CanvasDragMode.none:
         break;
     }
@@ -323,15 +427,19 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
   }
 
   void _handleHover(PointerEvent event) {
-    if (_dragMode != _CanvasDragMode.none) {
+    if (_dragMode != _CanvasDragMode.none &&
+        _dragMode != _CanvasDragMode.connection) {
       return;
     }
 
     final state = ref.read(workflowCanvasProvider);
-    final node = state.nodeAtCanvasPosition(
-      state.screenToCanvas(event.localPosition),
-    );
-    ref.read(workflowCanvasProvider.notifier).setHoveredNode(node?.id);
+    final canvasPoint = state.screenToCanvas(event.localPosition);
+    final port = state.portAtCanvasPosition(canvasPoint);
+    final node = state.nodeAtCanvasPosition(canvasPoint);
+    final notifier = ref.read(workflowCanvasProvider.notifier);
+    notifier
+      ..setHoveredPort(port)
+      ..setHoveredNode(node?.id);
   }
 
   bool _hasButton(int buttons, int button) {
@@ -343,6 +451,66 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
     return keyboard.isShiftPressed ||
         keyboard.isControlPressed ||
         keyboard.isMetaPressed;
+  }
+
+  bool _isCopyModifierPressed() {
+    final keyboard = HardwareKeyboard.instance;
+    return keyboard.isControlPressed || keyboard.isMetaPressed;
+  }
+
+  Widget _cachedNodeLayer(WorkflowCanvasState state, List<WorkflowNode> nodes) {
+    final nextSignature = [
+      for (final node in nodes) _NodeWidgetSignature.from(state, node),
+    ];
+    if (_listEquals(_nodeLayerSignature, nextSignature)) {
+      return _nodeLayerChild;
+    }
+
+    final activeNodeIds = <String>{};
+    final nodeWidgets = <Widget>[];
+    for (var index = 0; index < nodes.length; index++) {
+      final node = nodes[index];
+      final signature = nextSignature[index];
+      activeNodeIds.add(node.id);
+
+      final cachedWidget = _nodeWidgetCache[node.id];
+      if (cachedWidget == null || cachedWidget.signature != signature) {
+        _nodeWidgetCache[node.id] = _CachedNodeWidget(
+          signature: signature,
+          widget: _WorldNodeOverlay(
+            key: ValueKey('node-overlay-${node.id}'),
+            node: node,
+            isSelected: signature.isSelected,
+            isHovered: signature.isHovered,
+            runStatus: signature.runStatus,
+            hoveredPortRef: signature.hoveredPortRef,
+            connectionStart: signature.connectionStart,
+          ),
+        );
+      }
+      nodeWidgets.add(_nodeWidgetCache[node.id]!.widget);
+    }
+
+    _nodeWidgetCache.removeWhere(
+      (nodeId, _) => !activeNodeIds.contains(nodeId),
+    );
+    _nodeLayerSignature = List.unmodifiable(nextSignature);
+    _nodeLayerChild = RepaintBoundary(
+      child: Stack(clipBehavior: Clip.none, children: nodeWidgets),
+    );
+    return _nodeLayerChild;
+  }
+
+  bool _listEquals<T>(List<T> first, List<T> second) {
+    if (first.length != second.length) {
+      return false;
+    }
+    for (var index = 0; index < first.length; index++) {
+      if (first[index] != second[index]) {
+        return false;
+      }
+    }
+    return true;
   }
 
   double _scaleFactorForScroll(double scrollDeltaY) {
@@ -358,6 +526,22 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
         );
   }
 
+  void _handleNodeDropped(DragTargetDetails<WorkflowNodeKind> details) {
+    final renderBox =
+        _dropTargetKey.currentContext?.findRenderObject() as RenderBox?;
+    if (renderBox == null) {
+      return;
+    }
+    _focusNode.requestFocus();
+    final localPosition = renderBox.globalToLocal(details.offset);
+    final canvasPosition = ref
+        .read(workflowCanvasProvider)
+        .screenToCanvas(localPosition);
+    ref
+        .read(workflowCanvasProvider.notifier)
+        .addNodeAt(details.data, canvasPosition);
+  }
+
   Rect _normalizeRect(Rect rect) {
     return Rect.fromLTRB(
       math.min(rect.left, rect.right),
@@ -366,6 +550,156 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
       math.max(rect.top, rect.bottom),
     );
   }
+}
+
+final class _CachedNodeWidget {
+  const _CachedNodeWidget({required this.signature, required this.widget});
+
+  final _NodeWidgetSignature signature;
+  final Widget widget;
+}
+
+final class _NodeWidgetSignature {
+  const _NodeWidgetSignature({
+    required this.node,
+    required this.isSelected,
+    required this.isHovered,
+    required this.runStatus,
+    required this.hoveredPortRef,
+    required this.connectionStart,
+  });
+
+  factory _NodeWidgetSignature.from(
+    WorkflowCanvasState state,
+    WorkflowNode node,
+  ) {
+    return _NodeWidgetSignature(
+      node: node,
+      isSelected: state.selectedNodeIds.contains(node.id),
+      isHovered: state.hoveredNodeId == node.id,
+      runStatus: state.nodeRunStatuses[node.id] ?? WorkflowNodeRunStatus.idle,
+      hoveredPortRef: _nodeScopedPortRef(state.hoveredPortRef, node.id),
+      connectionStart: _nodeRelevantConnectionStart(
+        state.connectionDragStart,
+        node,
+      ),
+    );
+  }
+
+  final WorkflowNode node;
+  final bool isSelected;
+  final bool isHovered;
+  final WorkflowNodeRunStatus runStatus;
+  final WorkflowPortRef? hoveredPortRef;
+  final WorkflowPortRef? connectionStart;
+
+  @override
+  bool operator ==(Object other) {
+    return other is _NodeWidgetSignature &&
+        other.node == node &&
+        other.isSelected == isSelected &&
+        other.isHovered == isHovered &&
+        other.runStatus == runStatus &&
+        _samePortRef(other.hoveredPortRef, hoveredPortRef) &&
+        _samePortRef(other.connectionStart, connectionStart);
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    node,
+    isSelected,
+    isHovered,
+    runStatus,
+    _portRefHash(hoveredPortRef),
+    _portRefHash(connectionStart),
+  );
+}
+
+class _WorldNodeOverlay extends StatelessWidget {
+  const _WorldNodeOverlay({
+    super.key,
+    required this.node,
+    required this.isSelected,
+    required this.isHovered,
+    required this.runStatus,
+    this.hoveredPortRef,
+    this.connectionStart,
+  });
+
+  final WorkflowNode node;
+  final bool isSelected;
+  final bool isHovered;
+  final WorkflowNodeRunStatus runStatus;
+  final WorkflowPortRef? hoveredPortRef;
+  final WorkflowPortRef? connectionStart;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      left: node.position.dx,
+      top: node.position.dy,
+      width: node.size.width,
+      height: node.size.height,
+      child: RepaintBoundary(
+        child: WorkflowNodeCard(
+          node: node,
+          isSelected: isSelected,
+          isHovered: isHovered,
+          runStatus: runStatus,
+          hoveredPortRef: hoveredPortRef,
+          connectionStart: connectionStart,
+        ),
+      ),
+    );
+  }
+}
+
+WorkflowPortRef? _nodeScopedPortRef(WorkflowPortRef? portRef, String nodeId) {
+  if (portRef == null || portRef.nodeId != nodeId) {
+    return null;
+  }
+  return portRef;
+}
+
+WorkflowPortRef? _nodeRelevantConnectionStart(
+  WorkflowPortRef? start,
+  WorkflowNode node,
+) {
+  if (start == null) {
+    return null;
+  }
+  if (start.nodeId == node.id) {
+    return start;
+  }
+  final targetPorts = start.isOutput ? node.inputPorts : node.outputPorts;
+  for (final port in targetPorts) {
+    if (port.dataType == start.dataType) {
+      return start;
+    }
+  }
+  return null;
+}
+
+bool _samePortRef(WorkflowPortRef? first, WorkflowPortRef? second) {
+  if (first == null || second == null) {
+    return first == second;
+  }
+  return first.nodeId == second.nodeId &&
+      first.portId == second.portId &&
+      first.direction == second.direction &&
+      first.dataType == second.dataType;
+}
+
+int _portRefHash(WorkflowPortRef? portRef) {
+  if (portRef == null) {
+    return 0;
+  }
+  return Object.hash(
+    portRef.nodeId,
+    portRef.portId,
+    portRef.direction,
+    portRef.dataType,
+  );
 }
 
 class _CanvasControls extends StatelessWidget {
