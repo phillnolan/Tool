@@ -15,7 +15,7 @@
 - [Theme Reference](./synthwave-84-theme-rule.md) - Hướng dẫn về bảng màu và theme Synthwave.
 - [Theme Node Reference](./workflow-node-synthwave-84-spec.md) - Hướng dẫn về theme và các node trong dự án.
 - [Design](./UI/) - Các hình ảnh tham khảo về UI cho dự án.
-
+- [Context7](./use-context7.md) - Cách sử dụng context7.
 
 ## 🛠 Hướng dẫn vận hành
 
