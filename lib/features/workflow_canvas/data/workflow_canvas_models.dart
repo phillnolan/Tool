@@ -24,6 +24,162 @@ enum WorkflowDataType { text, media, image, video, stream }
 
 enum WorkflowNodeRunStatus { idle, queued, running, success, error }
 
+enum WorkflowMediaKind { image, video }
+
+/// Describes a local media file selected for an upload node.
+final class WorkflowMediaAsset {
+  const WorkflowMediaAsset({
+    required this.path,
+    required this.name,
+    required this.kind,
+  });
+
+  final String path;
+  final String name;
+  final WorkflowMediaKind kind;
+
+  WorkflowDataType get dataType {
+    return switch (kind) {
+      WorkflowMediaKind.image => WorkflowDataType.image,
+      WorkflowMediaKind.video => WorkflowDataType.video,
+    };
+  }
+
+  factory WorkflowMediaAsset.fromJson(Map<String, Object?> json) {
+    return WorkflowMediaAsset(
+      path: _readString(json, 'path'),
+      name: _readString(json, 'name'),
+      kind: _readEnum(WorkflowMediaKind.values, json['kind'], 'kind'),
+    );
+  }
+
+  Map<String, Object?> toJson() {
+    return {'path': path, 'name': name, 'kind': kind.name};
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is WorkflowMediaAsset &&
+        other.path == path &&
+        other.name == name &&
+        other.kind == kind;
+  }
+
+  @override
+  int get hashCode => Object.hash(path, name, kind);
+}
+
+/// Stores editable node content and generation settings.
+final class WorkflowNodeData {
+  const WorkflowNodeData({
+    this.text = '',
+    this.mediaAsset,
+    this.model = '',
+    this.aspectRatio = '',
+    this.quality = '',
+    this.count = 1,
+    this.durationSeconds = 5,
+    this.delaySeconds = 5,
+    this.downloadPath = '',
+  });
+
+  final String text;
+  final WorkflowMediaAsset? mediaAsset;
+  final String model;
+  final String aspectRatio;
+  final String quality;
+  final int count;
+  final int durationSeconds;
+  final int delaySeconds;
+  final String downloadPath;
+
+  factory WorkflowNodeData.fromJson(Map<String, Object?> json) {
+    final media = json['mediaAsset'];
+    return WorkflowNodeData(
+      text: json['text'] as String? ?? '',
+      mediaAsset: media == null
+          ? null
+          : WorkflowMediaAsset.fromJson(_readMap(media, 'mediaAsset')),
+      model: json['model'] as String? ?? '',
+      aspectRatio: json['aspectRatio'] as String? ?? '',
+      quality: json['quality'] as String? ?? '',
+      count: _readOptionalInt(json['count'], fallback: 1),
+      durationSeconds: _readOptionalInt(json['durationSeconds'], fallback: 5),
+      delaySeconds: _readOptionalInt(json['delaySeconds'], fallback: 5),
+      downloadPath: json['downloadPath'] as String? ?? '',
+    );
+  }
+
+  WorkflowNodeData copyWith({
+    String? text,
+    Object? mediaAsset = _WorkflowNodeDataUnchanged.instance,
+    String? model,
+    String? aspectRatio,
+    String? quality,
+    int? count,
+    int? durationSeconds,
+    int? delaySeconds,
+    String? downloadPath,
+  }) {
+    return WorkflowNodeData(
+      text: text ?? this.text,
+      mediaAsset: identical(mediaAsset, _WorkflowNodeDataUnchanged.instance)
+          ? this.mediaAsset
+          : mediaAsset as WorkflowMediaAsset?,
+      model: model ?? this.model,
+      aspectRatio: aspectRatio ?? this.aspectRatio,
+      quality: quality ?? this.quality,
+      count: count ?? this.count,
+      durationSeconds: durationSeconds ?? this.durationSeconds,
+      delaySeconds: delaySeconds ?? this.delaySeconds,
+      downloadPath: downloadPath ?? this.downloadPath,
+    );
+  }
+
+  Map<String, Object?> toJson() {
+    return {
+      'text': text,
+      'mediaAsset': mediaAsset?.toJson(),
+      'model': model,
+      'aspectRatio': aspectRatio,
+      'quality': quality,
+      'count': count,
+      'durationSeconds': durationSeconds,
+      'delaySeconds': delaySeconds,
+      'downloadPath': downloadPath,
+    };
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is WorkflowNodeData &&
+        other.text == text &&
+        other.mediaAsset == mediaAsset &&
+        other.model == model &&
+        other.aspectRatio == aspectRatio &&
+        other.quality == quality &&
+        other.count == count &&
+        other.durationSeconds == durationSeconds &&
+        other.delaySeconds == delaySeconds &&
+        other.downloadPath == downloadPath;
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      text,
+      mediaAsset,
+      model,
+      aspectRatio,
+      quality,
+      count,
+      durationSeconds,
+      delaySeconds,
+      downloadPath,
+    );
+  }
+}
+
 final class WorkflowPort {
   const WorkflowPort({
     required this.id,
@@ -97,6 +253,7 @@ final class WorkflowNode {
     required this.outputPorts,
     this.bodyLines = const [],
     this.chips = const [],
+    this.data = const WorkflowNodeData(),
     this.warning,
     this.footer,
   });
@@ -110,6 +267,7 @@ final class WorkflowNode {
   final List<WorkflowPort> outputPorts;
   final List<String> bodyLines;
   final List<String> chips;
+  final WorkflowNodeData data;
   final String? warning;
   final String? footer;
 
@@ -130,6 +288,9 @@ final class WorkflowNode {
           .toList(growable: false),
       bodyLines: _readOptionalStringList(json['bodyLines']),
       chips: _readOptionalStringList(json['chips']),
+      data: json['data'] == null
+          ? const WorkflowNodeData()
+          : WorkflowNodeData.fromJson(_readMap(json['data'], 'data')),
       warning: json['warning'] as String?,
       footer: json['footer'] as String?,
     );
@@ -145,6 +306,7 @@ final class WorkflowNode {
     List<WorkflowPort>? outputPorts,
     List<String>? bodyLines,
     List<String>? chips,
+    WorkflowNodeData? data,
     String? warning,
     String? footer,
   }) {
@@ -158,6 +320,7 @@ final class WorkflowNode {
       outputPorts: outputPorts ?? this.outputPorts,
       bodyLines: bodyLines ?? this.bodyLines,
       chips: chips ?? this.chips,
+      data: data ?? this.data,
       warning: warning ?? this.warning,
       footer: footer ?? this.footer,
     );
@@ -174,6 +337,7 @@ final class WorkflowNode {
       'outputPorts': outputPorts.map((port) => port.toJson()).toList(),
       'bodyLines': bodyLines,
       'chips': chips,
+      'data': data.toJson(),
       'warning': warning,
       'footer': footer,
     };
@@ -380,4 +544,20 @@ double _readDouble(Map<String, Object?> json, String key) {
     return value.toDouble();
   }
   throw FormatException('Expected numeric field "$key".');
+}
+
+int _readOptionalInt(Object? value, {required int fallback}) {
+  if (value is int) {
+    return value;
+  }
+  if (value is num) {
+    return value.toInt();
+  }
+  return fallback;
+}
+
+final class _WorkflowNodeDataUnchanged {
+  const _WorkflowNodeDataUnchanged._();
+
+  static const instance = _WorkflowNodeDataUnchanged._();
 }

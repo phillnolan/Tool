@@ -13,6 +13,7 @@ final class WorkflowNodeTemplate {
     required this.outputPorts,
     this.bodyLines = const [],
     this.chips = const [],
+    this.data = const WorkflowNodeData(),
     this.warning,
     this.footer,
   });
@@ -25,6 +26,7 @@ final class WorkflowNodeTemplate {
   final List<WorkflowPort> outputPorts;
   final List<String> bodyLines;
   final List<String> chips;
+  final WorkflowNodeData data;
   final String? warning;
   final String? footer;
 
@@ -40,6 +42,7 @@ final class WorkflowNodeTemplate {
       outputPorts: outputPorts,
       bodyLines: bodyLines,
       chips: chips,
+      data: data,
       warning: warning,
       footer: footer,
     );
@@ -54,7 +57,22 @@ WorkflowNodeTemplate workflowNodeTemplate(WorkflowNodeKind kind) {
       idPrefix: 'prompt',
       title: 'Text / Prompt',
       size: Size(320, 220),
-      inputPorts: [],
+      inputPorts: [
+        WorkflowPort(
+          id: 'top',
+          label: 'top',
+          direction: WorkflowPortDirection.input,
+          dataType: WorkflowDataType.text,
+          isOptional: true,
+        ),
+        WorkflowPort(
+          id: 'bottom',
+          label: 'bottom',
+          direction: WorkflowPortDirection.input,
+          dataType: WorkflowDataType.text,
+          isOptional: true,
+        ),
+      ],
       outputPorts: [
         WorkflowPort(
           id: 'text',
@@ -63,7 +81,7 @@ WorkflowNodeTemplate workflowNodeTemplate(WorkflowNodeKind kind) {
           dataType: WorkflowDataType.text,
         ),
       ],
-      bodyLines: ['Nhap prompt cho workflow.'],
+      bodyLines: ['Double click de nhap prompt.'],
       footer: 'Double click de nhap',
     ),
     WorkflowNodeKind.promptList => const WorkflowNodeTemplate(
@@ -97,33 +115,33 @@ WorkflowNodeTemplate workflowNodeTemplate(WorkflowNodeKind kind) {
           dataType: WorkflowDataType.media,
         ),
       ],
-      bodyLines: ['Chon anh, video hoac file.'],
+      bodyLines: ['Double click de chon anh hoac video.'],
     ),
     WorkflowNodeKind.geminiPrompt => const WorkflowNodeTemplate(
       kind: WorkflowNodeKind.geminiPrompt,
-      idPrefix: 'gemini-prompt',
-      title: 'Gemini Prompt',
+      idPrefix: 'generated-prompt',
+      title: 'Generated Prompt',
       size: Size(370, 230),
       inputPorts: [
         WorkflowPort(
-          id: 'text',
-          label: 'text',
+          id: 'prompt',
+          label: 'prompt',
           direction: WorkflowPortDirection.input,
           dataType: WorkflowDataType.text,
           isOptional: true,
         ),
         WorkflowPort(
-          id: 'media-1',
-          label: 'media 1',
+          id: 'image-1',
+          label: 'image 1',
           direction: WorkflowPortDirection.input,
-          dataType: WorkflowDataType.media,
+          dataType: WorkflowDataType.image,
           isOptional: true,
         ),
         WorkflowPort(
-          id: 'media-2',
-          label: 'media 2',
+          id: 'image-2',
+          label: 'image 2',
           direction: WorkflowPortDirection.input,
-          dataType: WorkflowDataType.media,
+          dataType: WorkflowDataType.image,
           isOptional: true,
         ),
       ],
@@ -135,8 +153,10 @@ WorkflowNodeTemplate workflowNodeTemplate(WorkflowNodeKind kind) {
           dataType: WorkflowDataType.text,
         ),
       ],
-      warning: 'Chua cai API Key!',
-      footer: 'Double click de nhap',
+      bodyLines: ['Tao prompt moi tu prompt va anh tham chieu.'],
+      chips: ['Gemini'],
+      data: WorkflowNodeData(model: 'Gemini'),
+      footer: 'Double click de cau hinh',
     ),
     WorkflowNodeKind.generateImage => const WorkflowNodeTemplate(
       kind: WorkflowNodeKind.generateImage,
@@ -152,15 +172,15 @@ WorkflowNodeTemplate workflowNodeTemplate(WorkflowNodeKind kind) {
           isOptional: true,
         ),
         WorkflowPort(
-          id: 'ref-image-1',
-          label: 'ref img 1',
+          id: 'image-1',
+          label: 'image 1',
           direction: WorkflowPortDirection.input,
           dataType: WorkflowDataType.image,
           isOptional: true,
         ),
         WorkflowPort(
-          id: 'ref-image-2',
-          label: 'ref img 2',
+          id: 'image-2',
+          label: 'image 2',
           direction: WorkflowPortDirection.input,
           dataType: WorkflowDataType.image,
           isOptional: true,
@@ -174,6 +194,12 @@ WorkflowNodeTemplate workflowNodeTemplate(WorkflowNodeKind kind) {
           dataType: WorkflowDataType.image,
         ),
       ],
+      data: WorkflowNodeData(
+        model: 'Imagen 4',
+        aspectRatio: '16:9',
+        quality: '1080p',
+        count: 1,
+      ),
       chips: ['16:9', 'x1', '1080p', 'Imagen 4'],
     ),
     WorkflowNodeKind.generateVideo => const WorkflowNodeTemplate(
@@ -212,6 +238,13 @@ WorkflowNodeTemplate workflowNodeTemplate(WorkflowNodeKind kind) {
           dataType: WorkflowDataType.video,
         ),
       ],
+      data: WorkflowNodeData(
+        model: 'Veo',
+        aspectRatio: '16:9',
+        quality: '1080p',
+        count: 1,
+        durationSeconds: 5,
+      ),
       chips: ['16:9', 'x1', '1080p', 'Fast', 'FRAME'],
     ),
     WorkflowNodeKind.mergeVideo => const WorkflowNodeTemplate(
@@ -252,30 +285,16 @@ WorkflowNodeTemplate workflowNodeTemplate(WorkflowNodeKind kind) {
       size: Size(330, 210),
       inputPorts: [
         WorkflowPort(
-          id: 'stream-1',
-          label: 'stream 1',
-          direction: WorkflowPortDirection.input,
-          dataType: WorkflowDataType.stream,
-          isOptional: true,
-        ),
-        WorkflowPort(
-          id: 'stream-2',
-          label: 'stream 2',
+          id: 'input',
+          label: 'input',
           direction: WorkflowPortDirection.input,
           dataType: WorkflowDataType.stream,
           isOptional: true,
         ),
       ],
-      outputPorts: [
-        WorkflowPort(
-          id: 'stream-out',
-          label: 'stream_out',
-          direction: WorkflowPortDirection.output,
-          dataType: WorkflowDataType.stream,
-        ),
-      ],
+      outputPorts: [],
       chips: ['Goc'],
-      footer: '1 stream(s)',
+      footer: 'Double click de nhap duong dan',
     ),
     WorkflowNodeKind.delay => const WorkflowNodeTemplate(
       kind: WorkflowNodeKind.delay,
@@ -284,8 +303,8 @@ WorkflowNodeTemplate workflowNodeTemplate(WorkflowNodeKind kind) {
       size: Size(300, 190),
       inputPorts: [
         WorkflowPort(
-          id: 'stream-in',
-          label: 'stream_in',
+          id: 'input-1',
+          label: 'input 1',
           direction: WorkflowPortDirection.input,
           dataType: WorkflowDataType.stream,
           isOptional: true,
@@ -293,12 +312,13 @@ WorkflowNodeTemplate workflowNodeTemplate(WorkflowNodeKind kind) {
       ],
       outputPorts: [
         WorkflowPort(
-          id: 'stream-out',
-          label: 'stream_out',
+          id: 'output-1',
+          label: 'output 1',
           direction: WorkflowPortDirection.output,
           dataType: WorkflowDataType.stream,
         ),
       ],
+      data: WorkflowNodeData(delaySeconds: 5),
       chips: ['5s'],
       footer: 'Cho truoc buoc tiep theo',
     ),
@@ -309,22 +329,8 @@ WorkflowNodeTemplate workflowNodeTemplate(WorkflowNodeKind kind) {
       size: Size(330, 220),
       inputPorts: [
         WorkflowPort(
-          id: 'stream-1',
-          label: 'stream 1',
-          direction: WorkflowPortDirection.input,
-          dataType: WorkflowDataType.stream,
-          isOptional: true,
-        ),
-        WorkflowPort(
-          id: 'stream-2',
-          label: 'stream 2',
-          direction: WorkflowPortDirection.input,
-          dataType: WorkflowDataType.stream,
-          isOptional: true,
-        ),
-        WorkflowPort(
-          id: 'stream-3',
-          label: 'stream 3',
+          id: 'input-1',
+          label: 'input 1',
           direction: WorkflowPortDirection.input,
           dataType: WorkflowDataType.stream,
           isOptional: true,
@@ -332,8 +338,8 @@ WorkflowNodeTemplate workflowNodeTemplate(WorkflowNodeKind kind) {
       ],
       outputPorts: [
         WorkflowPort(
-          id: 'stream-out',
-          label: 'stream_out',
+          id: 'output-1',
+          label: 'output 1',
           direction: WorkflowPortDirection.output,
           dataType: WorkflowDataType.stream,
         ),

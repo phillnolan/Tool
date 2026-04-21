@@ -1,8 +1,13 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../../data/workflow_canvas_models.dart';
 import '../workflow_canvas_colors.dart';
 import '../workflow_canvas_layout.dart';
+
+typedef WorkflowNodeOptionSelected =
+    void Function(WorkflowNode node, String optionId, String value);
 
 class WorkflowNodeCard extends StatelessWidget {
   const WorkflowNodeCard({
@@ -13,6 +18,8 @@ class WorkflowNodeCard extends StatelessWidget {
     required this.runStatus,
     this.hoveredPortRef,
     this.connectionStart,
+    this.compatiblePortIds = const {},
+    this.onOptionSelected,
   });
 
   final WorkflowNode node;
@@ -21,6 +28,8 @@ class WorkflowNodeCard extends StatelessWidget {
   final WorkflowNodeRunStatus runStatus;
   final WorkflowPortRef? hoveredPortRef;
   final WorkflowPortRef? connectionStart;
+  final Set<String> compatiblePortIds;
+  final WorkflowNodeOptionSelected? onOptionSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -31,45 +40,58 @@ class WorkflowNodeCard extends StatelessWidget {
         ? palette.stroke.withValues(alpha: 0.65)
         : SynthColors.border.withValues(alpha: 0.5);
 
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          width: node.size.width,
-          height: node.size.height,
-          decoration: BoxDecoration(
-            color: const Color(0xFF1C1A30),
-            borderRadius: BorderRadius.circular(workflowNodeCornerRadius),
-            border: Border.all(color: borderColor, width: isSelected ? 2 : 1),
-            boxShadow: [
-              BoxShadow(
-                color: palette.stroke.withValues(
-                  alpha: isSelected ? 0.2 : 0.08,
-                ),
-                blurRadius: isSelected ? 28 : 16,
-                spreadRadius: isSelected ? 1 : 0,
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(workflowNodeCornerRadius - 1),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _NodeHeader(node: node, palette: palette, runStatus: runStatus),
-                Expanded(
-                  child: _NodeBody(node: node, palette: palette),
+    return AnimatedScale(
+      duration: const Duration(milliseconds: 120),
+      curve: Curves.easeOutCubic,
+      scale: isSelected ? 1.015 : 1,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            width: node.size.width,
+            height: node.size.height,
+            decoration: BoxDecoration(
+              color: const Color(0xFF1C1A30),
+              borderRadius: BorderRadius.circular(workflowNodeCornerRadius),
+              border: Border.all(color: borderColor),
+              boxShadow: [
+                BoxShadow(
+                  color: palette.stroke.withValues(
+                    alpha: isSelected ? 0.2 : 0.08,
+                  ),
+                  blurRadius: isSelected ? 28 : 16,
+                  spreadRadius: isSelected ? 1 : 0,
                 ),
               ],
             ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(workflowNodeCornerRadius - 1),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _NodeHeader(
+                    node: node,
+                    palette: palette,
+                    runStatus: runStatus,
+                  ),
+                  Expanded(
+                    child: _NodeBody(
+                      node: node,
+                      palette: palette,
+                      onOptionSelected: onOptionSelected,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
-        ..._buildPortDots(node.inputPorts, WorkflowPortDirection.input),
-        ..._buildPortDots(node.outputPorts, WorkflowPortDirection.output),
-        ..._buildPortLabels(node.inputPorts, WorkflowPortDirection.input),
-        ..._buildPortLabels(node.outputPorts, WorkflowPortDirection.output),
-      ],
+          ..._buildPortDots(node.inputPorts, WorkflowPortDirection.input),
+          ..._buildPortDots(node.outputPorts, WorkflowPortDirection.output),
+          ..._buildPortLabels(node.inputPorts, WorkflowPortDirection.input),
+          ..._buildPortLabels(node.outputPorts, WorkflowPortDirection.output),
+        ],
+      ),
     );
   }
 
@@ -171,13 +193,7 @@ class WorkflowNodeCard extends StatelessWidget {
   }
 
   bool _isCompatibleTarget(WorkflowPort port, WorkflowPortDirection direction) {
-    final start = connectionStart;
-    if (start == null) {
-      return false;
-    }
-    return start.nodeId != node.id &&
-        start.direction != direction &&
-        start.dataType == port.dataType;
+    return compatiblePortIds.contains(port.id);
   }
 }
 
@@ -223,57 +239,91 @@ class _NodeHeader extends StatelessWidget {
 }
 
 class _NodeBody extends StatelessWidget {
-  const _NodeBody({required this.node, required this.palette});
+  const _NodeBody({
+    required this.node,
+    required this.palette,
+    this.onOptionSelected,
+  });
 
   final WorkflowNode node;
   final WorkflowNodePalette palette;
+  final WorkflowNodeOptionSelected? onOptionSelected;
 
   @override
   Widget build(BuildContext context) {
+    final media = node.data.mediaAsset;
+    final options = _nodeOptionGroups(node);
+    final hasMainContent =
+        media != null || node.bodyLines.isNotEmpty || node.warning != null;
+    final hasOptionContent = options.isNotEmpty;
+    final hasChipContent = node.chips.isNotEmpty && !hasOptionContent;
+    final hasTrailingContent =
+        hasOptionContent || hasChipContent || node.footer != null;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 50, 16, 14),
+      padding: const EdgeInsets.fromLTRB(
+        16,
+        workflowNodeBodyTopPadding,
+        16,
+        workflowNodeBodyBottomPadding,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (node.bodyLines.isNotEmpty)
-            for (final line in node.bodyLines.take(3))
-              Text(
-                line,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  height: 1.35,
-                ),
-              ),
-          if (node.warning case final warning?)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.warning_amber_rounded,
-                    color: SynthColors.yellow,
-                    size: 16,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      warning,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (media != null) ...[
+                  _MediaPreview(media: media, palette: palette),
+                  const SizedBox(height: workflowNodeMediaPreviewGap),
+                ],
+                if (node.bodyLines.isNotEmpty)
+                  for (final line in node.bodyLines)
+                    Text(
+                      line,
+                      softWrap: true,
                       style: const TextStyle(
-                        color: Color(0xFFFF9E9E),
-                        fontSize: 14,
+                        color: Colors.white,
+                        fontSize: 13,
+                        height: 1.35,
                       ),
                     ),
+                if (node.warning case final warning?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.warning_amber_rounded,
+                          color: SynthColors.yellow,
+                          size: 16,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            warning,
+                            softWrap: true,
+                            style: const TextStyle(
+                              color: Color(0xFFFF9E9E),
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ],
-              ),
+              ],
             ),
-          const Spacer(),
-          if (node.chips.isNotEmpty)
+          ),
+          if (hasMainContent && hasTrailingContent) const SizedBox(height: 10),
+          if (options.isNotEmpty)
+            _NodeOptionsBar(
+              node: node,
+              options: options,
+              palette: palette,
+              onOptionSelected: onOptionSelected,
+            )
+          else if (node.chips.isNotEmpty)
             Wrap(
               spacing: 6,
               runSpacing: 6,
@@ -308,12 +358,266 @@ class _NodeBody extends StatelessWidget {
           else if (node.footer case final footer?)
             Text(
               footer,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              softWrap: true,
               style: const TextStyle(color: Colors.white, fontSize: 13),
             ),
         ],
       ),
+    );
+  }
+}
+
+class _MediaPreview extends StatelessWidget {
+  const _MediaPreview({required this.media, required this.palette});
+
+  final WorkflowMediaAsset media;
+  final WorkflowNodePalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: palette.stroke.withValues(alpha: 0.08),
+          border: Border.all(color: palette.stroke.withValues(alpha: 0.38)),
+        ),
+        child: SizedBox(
+          height: workflowNodeMediaPreviewHeight,
+          width: double.infinity,
+          child: switch (media.kind) {
+            WorkflowMediaKind.image => Image.file(
+              File(media.path),
+              fit: BoxFit.contain,
+              errorBuilder: (context, error, stackTrace) {
+                return _MediaFallback(media: media);
+              },
+            ),
+            WorkflowMediaKind.video => _MediaFallback(media: media),
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _NodeOptionsBar extends StatelessWidget {
+  const _NodeOptionsBar({
+    required this.node,
+    required this.options,
+    required this.palette,
+    this.onOptionSelected,
+  });
+
+  final WorkflowNode node;
+  final List<_NodeOptionGroup> options;
+  final WorkflowNodePalette palette;
+  final WorkflowNodeOptionSelected? onOptionSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final option in options)
+          PopupMenuButton<String>(
+            tooltip: option.label,
+            initialValue: option.value,
+            onSelected: (value) {
+              onOptionSelected?.call(node, option.id, value);
+            },
+            itemBuilder: (context) {
+              return [
+                for (final value in option.menuValues)
+                  PopupMenuItem(value: value, child: Text(value)),
+              ];
+            },
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: palette.stroke.withValues(alpha: 0.1),
+                border: Border.all(
+                  color: palette.stroke.withValues(alpha: 0.55),
+                ),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      option.value,
+                      style: TextStyle(
+                        color: palette.stroke,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        height: 1,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.expand_more_rounded,
+                      size: 13,
+                      color: palette.stroke,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+final class _NodeOptionGroup {
+  const _NodeOptionGroup({
+    required this.id,
+    required this.label,
+    required this.value,
+    required this.values,
+  });
+
+  final String id;
+  final String label;
+  final String value;
+  final List<String> values;
+
+  List<String> get menuValues {
+    if (values.contains(value)) {
+      return values;
+    }
+    return [value, ...values];
+  }
+}
+
+List<_NodeOptionGroup> _nodeOptionGroups(WorkflowNode node) {
+  final data = node.data;
+  return switch (node.kind) {
+    WorkflowNodeKind.geminiPrompt => [
+      _NodeOptionGroup(
+        id: 'model',
+        label: 'Model',
+        value: _nonEmpty(data.model, fallback: 'Gemini'),
+        values: const ['Gemini', 'Gemini Flash', 'Gemini Pro'],
+      ),
+    ],
+    WorkflowNodeKind.generateImage => [
+      _NodeOptionGroup(
+        id: 'aspectRatio',
+        label: 'Ratio',
+        value: _nonEmpty(data.aspectRatio, fallback: '16:9'),
+        values: const ['1:1', '4:3', '16:9', '9:16'],
+      ),
+      _NodeOptionGroup(
+        id: 'count',
+        label: 'Count',
+        value: 'x${data.count < 1 ? 1 : data.count}',
+        values: const ['x1', 'x2', 'x4'],
+      ),
+      _NodeOptionGroup(
+        id: 'quality',
+        label: 'Quality',
+        value: _nonEmpty(data.quality, fallback: '1080p'),
+        values: const ['720p', '1080p', '4K'],
+      ),
+      _NodeOptionGroup(
+        id: 'model',
+        label: 'Model',
+        value: _nonEmpty(data.model, fallback: 'Imagen 4'),
+        values: const ['Imagen 4', 'Imagen 4 Ultra'],
+      ),
+    ],
+    WorkflowNodeKind.generateVideo => [
+      _NodeOptionGroup(
+        id: 'aspectRatio',
+        label: 'Ratio',
+        value: _nonEmpty(data.aspectRatio, fallback: '16:9'),
+        values: const ['1:1', '4:3', '16:9', '9:16'],
+      ),
+      _NodeOptionGroup(
+        id: 'count',
+        label: 'Count',
+        value: 'x${data.count < 1 ? 1 : data.count}',
+        values: const ['x1', 'x2', 'x4'],
+      ),
+      _NodeOptionGroup(
+        id: 'quality',
+        label: 'Quality',
+        value: _nonEmpty(data.quality, fallback: '1080p'),
+        values: const ['720p', '1080p', '4K'],
+      ),
+      _NodeOptionGroup(
+        id: 'model',
+        label: 'Model',
+        value: _nonEmpty(data.model, fallback: 'Veo'),
+        values: const ['Veo', 'Veo Fast'],
+      ),
+      _NodeOptionGroup(
+        id: 'durationSeconds',
+        label: 'Duration',
+        value: '${data.durationSeconds < 1 ? 1 : data.durationSeconds}s',
+        values: const ['5s', '8s', '10s'],
+      ),
+    ],
+    WorkflowNodeKind.delay => [
+      _NodeOptionGroup(
+        id: 'delaySeconds',
+        label: 'Delay',
+        value: '${data.delaySeconds < 0 ? 0 : data.delaySeconds}s',
+        values: const ['1s', '3s', '5s', '10s', '30s', '60s'],
+      ),
+    ],
+    WorkflowNodeKind.prompt ||
+    WorkflowNodeKind.promptList ||
+    WorkflowNodeKind.uploadMedia ||
+    WorkflowNodeKind.mergeVideo ||
+    WorkflowNodeKind.download ||
+    WorkflowNodeKind.waitForAll ||
+    WorkflowNodeKind.postFacebook ||
+    WorkflowNodeKind.postYoutube ||
+    WorkflowNodeKind.postTiktok ||
+    WorkflowNodeKind.postInstagram ||
+    WorkflowNodeKind.frame => const [],
+  };
+}
+
+String _nonEmpty(String value, {required String fallback}) {
+  final trimmed = value.trim();
+  return trimmed.isEmpty ? fallback : trimmed;
+}
+
+class _MediaFallback extends StatelessWidget {
+  const _MediaFallback({required this.media});
+
+  final WorkflowMediaAsset media;
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = switch (media.kind) {
+      WorkflowMediaKind.image => Icons.image_outlined,
+      WorkflowMediaKind.video => Icons.movie_outlined,
+    };
+    return Row(
+      children: [
+        const SizedBox(width: 12),
+        Icon(icon, color: Colors.white, size: 18),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            media.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+      ],
     );
   }
 }

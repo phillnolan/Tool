@@ -184,9 +184,160 @@ final class WorkflowCanvasState {
   }
 
   bool canConnectPorts(WorkflowPortRef from, WorkflowPortRef to) {
-    return from.nodeId != to.nodeId &&
-        from.direction != to.direction &&
-        from.dataType == to.dataType;
+    final endpoints = _connectionEndpoints(from, to);
+    if (endpoints == null) {
+      return false;
+    }
+    final (:output, :input) = endpoints;
+    return _canConnectEndpoint(output, input);
+  }
+
+  ({WorkflowPortRef output, WorkflowPortRef input})? _connectionEndpoints(
+    WorkflowPortRef first,
+    WorkflowPortRef second,
+  ) {
+    if (first.nodeId == second.nodeId || first.direction == second.direction) {
+      return null;
+    }
+    if (first.isOutput && second.isInput) {
+      return (output: first, input: second);
+    }
+    if (second.isOutput && first.isInput) {
+      return (output: second, input: first);
+    }
+    return null;
+  }
+
+  bool _canConnectEndpoint(WorkflowPortRef output, WorkflowPortRef input) {
+    final sourceNode = nodeById(output.nodeId);
+    final targetNode = nodeById(input.nodeId);
+    if (sourceNode == null ||
+        targetNode == null ||
+        !_nodeHasPort(sourceNode, output) ||
+        !_nodeHasPort(targetNode, input)) {
+      return false;
+    }
+
+    return switch (targetNode.kind) {
+      WorkflowNodeKind.prompt => _canConnectToPrompt(sourceNode, output, input),
+      WorkflowNodeKind.geminiPrompt || WorkflowNodeKind.generateImage =>
+        _canConnectToGeneratedStillNode(sourceNode, output, input),
+      WorkflowNodeKind.generateVideo => _canConnectToGeneratedVideo(
+        sourceNode,
+        output,
+        input,
+      ),
+      WorkflowNodeKind.mergeVideo => _canConnectToMergeVideo(
+        sourceNode,
+        output,
+      ),
+      WorkflowNodeKind.delay ||
+      WorkflowNodeKind.waitForAll => _canConnectToPassThrough(input),
+      WorkflowNodeKind.download => _canConnectToDownload(sourceNode),
+      WorkflowNodeKind.postFacebook ||
+      WorkflowNodeKind.postYoutube ||
+      WorkflowNodeKind.postTiktok ||
+      WorkflowNodeKind.postInstagram => output.dataType == input.dataType,
+      WorkflowNodeKind.promptList ||
+      WorkflowNodeKind.uploadMedia ||
+      WorkflowNodeKind.frame => false,
+    };
+  }
+
+  bool _canConnectToPrompt(
+    WorkflowNode sourceNode,
+    WorkflowPortRef output,
+    WorkflowPortRef input,
+  ) {
+    return _outputsPrompt(sourceNode, output) &&
+        (input.portId == 'top' || input.portId == 'bottom');
+  }
+
+  bool _canConnectToGeneratedStillNode(
+    WorkflowNode sourceNode,
+    WorkflowPortRef output,
+    WorkflowPortRef input,
+  ) {
+    if (input.portId == 'prompt') {
+      return _outputsPrompt(sourceNode, output);
+    }
+    return input.portId.startsWith('image-') &&
+        _outputsImage(sourceNode, output);
+  }
+
+  bool _canConnectToGeneratedVideo(
+    WorkflowNode sourceNode,
+    WorkflowPortRef output,
+    WorkflowPortRef input,
+  ) {
+    if (input.portId == 'prompt') {
+      return _outputsPrompt(sourceNode, output);
+    }
+    return (input.portId == 'start-frame' || input.portId == 'end-frame') &&
+        _outputsImage(sourceNode, output);
+  }
+
+  bool _canConnectToMergeVideo(
+    WorkflowNode sourceNode,
+    WorkflowPortRef output,
+  ) {
+    return _outputsVideo(sourceNode, output);
+  }
+
+  bool _outputsPrompt(WorkflowNode sourceNode, WorkflowPortRef output) {
+    return output.dataType == WorkflowDataType.text &&
+        (sourceNode.kind == WorkflowNodeKind.prompt ||
+            sourceNode.kind == WorkflowNodeKind.geminiPrompt ||
+            _isPassThroughNode(sourceNode));
+  }
+
+  bool _outputsImage(WorkflowNode sourceNode, WorkflowPortRef output) {
+    return output.dataType == WorkflowDataType.image &&
+        (sourceNode.kind == WorkflowNodeKind.uploadMedia ||
+            sourceNode.kind == WorkflowNodeKind.generateImage ||
+            _isPassThroughNode(sourceNode));
+  }
+
+  bool _outputsVideo(WorkflowNode sourceNode, WorkflowPortRef output) {
+    return output.dataType == WorkflowDataType.video &&
+        (sourceNode.kind == WorkflowNodeKind.uploadMedia ||
+            sourceNode.kind == WorkflowNodeKind.generateVideo ||
+            sourceNode.kind == WorkflowNodeKind.mergeVideo ||
+            _isPassThroughNode(sourceNode));
+  }
+
+  bool _isPassThroughNode(WorkflowNode node) {
+    return node.kind == WorkflowNodeKind.delay ||
+        node.kind == WorkflowNodeKind.waitForAll;
+  }
+
+  bool _canConnectToPassThrough(WorkflowPortRef input) {
+    return input.portId.startsWith('input-');
+  }
+
+  bool _canConnectToDownload(WorkflowNode sourceNode) {
+    return switch (sourceNode.kind) {
+      WorkflowNodeKind.prompt ||
+      WorkflowNodeKind.uploadMedia ||
+      WorkflowNodeKind.geminiPrompt ||
+      WorkflowNodeKind.generateImage ||
+      WorkflowNodeKind.generateVideo ||
+      WorkflowNodeKind.mergeVideo ||
+      WorkflowNodeKind.delay ||
+      WorkflowNodeKind.waitForAll => true,
+      WorkflowNodeKind.promptList ||
+      WorkflowNodeKind.download ||
+      WorkflowNodeKind.postFacebook ||
+      WorkflowNodeKind.postYoutube ||
+      WorkflowNodeKind.postTiktok ||
+      WorkflowNodeKind.postInstagram ||
+      WorkflowNodeKind.frame => false,
+    };
+  }
+
+  bool _nodeHasPort(WorkflowNode node, WorkflowPortRef portRef) {
+    final ports = portRef.isInput ? node.inputPorts : node.outputPorts;
+    return ports.any((port) => port.id == portRef.portId);
   }
 
   bool _isConnectionVisible(

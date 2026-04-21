@@ -473,9 +473,15 @@ class WorkflowScenePainter extends CustomPainter {
     if (start == null) {
       return false;
     }
-    return start.nodeId != node.id &&
-        start.direction != direction &&
-        start.dataType == port.dataType;
+    return state.canConnectPorts(
+      start,
+      WorkflowPortRef(
+        nodeId: node.id,
+        portId: port.id,
+        direction: direction,
+        dataType: port.dataType,
+      ),
+    );
   }
 
   Path _connectionPath(Offset from, Offset to, {int direction = 1}) {

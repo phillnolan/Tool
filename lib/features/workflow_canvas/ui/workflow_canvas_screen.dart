@@ -429,10 +429,6 @@ class _WorkflowSidebar extends ConsumerWidget {
                   label: 'Text / Prompt',
                 ),
                 _PaletteTile(
-                  kind: WorkflowNodeKind.promptList,
-                  label: 'Prompt List',
-                ),
-                _PaletteTile(
                   kind: WorkflowNodeKind.uploadMedia,
                   label: 'Upload Media',
                 ),
@@ -440,7 +436,7 @@ class _WorkflowSidebar extends ConsumerWidget {
                 _SidebarSectionTitle('GENERATE'),
                 _PaletteTile(
                   kind: WorkflowNodeKind.geminiPrompt,
-                  label: 'Gemini Prompt',
+                  label: 'Generated Prompt',
                 ),
                 _PaletteTile(
                   kind: WorkflowNodeKind.generateImage,
@@ -468,74 +464,75 @@ class _WorkflowSidebar extends ConsumerWidget {
                   label: 'Download',
                 ),
                 SizedBox(height: 16),
-                _SidebarSectionTitle('PUBLISH'),
-                _PaletteTile(
-                  kind: WorkflowNodeKind.postFacebook,
-                  label: 'Post Facebook',
-                ),
-                _PaletteTile(
-                  kind: WorkflowNodeKind.postYoutube,
-                  label: 'Post YouTube',
-                ),
-                _PaletteTile(
-                  kind: WorkflowNodeKind.postTiktok,
-                  label: 'Post TikTok',
-                ),
-                _PaletteTile(
-                  kind: WorkflowNodeKind.postInstagram,
-                  label: 'Post Instagram',
-                ),
-                SizedBox(height: 16),
                 _SidebarSectionTitle('CONG CU'),
                 _PaletteTile(kind: WorkflowNodeKind.frame, label: 'Khung Nhom'),
               ],
             ),
           ),
           const Divider(height: 1, color: Color(0x33495495)),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    const Expanded(child: _SidebarSectionTitle('WORKFLOWS')),
-                    _SidebarIconButton(
-                      icon: Icons.add_rounded,
-                      tooltip: 'New workflow',
-                      onPressed: () => ref
-                          .read(workflowCanvasProvider.notifier)
-                          .createWorkflow(),
-                    ),
-                    _SidebarIconButton(
-                      icon: Icons.file_upload_outlined,
-                      tooltip: 'Import workflow',
-                      onPressed: () => ref
-                          .read(workflowCanvasProvider.notifier)
-                          .importWorkflow(),
-                    ),
-                    _SidebarIconButton(
-                      icon: Icons.file_download_outlined,
-                      tooltip: 'Export active workflow',
-                      onPressed: () => ref
-                          .read(workflowCanvasProvider.notifier)
-                          .exportActiveWorkflow(),
-                    ),
-                  ],
-                ),
-                for (final workflow in state.workflows) ...[
-                  _WorkflowRow(
-                    name: workflow.name,
-                    count: '${workflow.graph.nodes.length} nodes',
-                    active: workflow.id == state.activeWorkflowId,
-                    onTap: () => ref
-                        .read(workflowCanvasProvider.notifier)
-                        .selectWorkflow(workflow.id),
-                    onRename: () => _showRenameDialog(context, ref, workflow),
+          SizedBox(
+            height: 300,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(child: _SidebarSectionTitle('WORKFLOWS')),
+                      _SidebarIconButton(
+                        icon: Icons.add_rounded,
+                        tooltip: 'New workflow',
+                        onPressed: () => ref
+                            .read(workflowCanvasProvider.notifier)
+                            .createWorkflow(),
+                      ),
+                      _SidebarIconButton(
+                        icon: Icons.file_upload_outlined,
+                        tooltip: 'Import workflow',
+                        onPressed: () => ref
+                            .read(workflowCanvasProvider.notifier)
+                            .importWorkflow(),
+                      ),
+                      _SidebarIconButton(
+                        icon: Icons.file_download_outlined,
+                        tooltip: 'Export active workflow',
+                        onPressed: () => ref
+                            .read(workflowCanvasProvider.notifier)
+                            .exportActiveWorkflow(),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
+                  Expanded(
+                    child: ListView.separated(
+                      padding: EdgeInsets.zero,
+                      itemCount: state.workflows.length,
+                      separatorBuilder: (context, index) =>
+                          const SizedBox(height: 8),
+                      itemBuilder: (context, index) {
+                        final workflow = state.workflows[index];
+                        return _WorkflowRow(
+                          name: workflow.name,
+                          count: '${workflow.graph.nodes.length} nodes',
+                          active: workflow.id == state.activeWorkflowId,
+                          onTap: () => ref
+                              .read(workflowCanvasProvider.notifier)
+                              .selectWorkflow(workflow.id),
+                          onRename: () =>
+                              _showRenameDialog(context, ref, workflow),
+                          onDuplicate: () => ref
+                              .read(workflowCanvasProvider.notifier)
+                              .duplicateWorkflow(workflow.id),
+                          onDelete: () => ref
+                              .read(workflowCanvasProvider.notifier)
+                              .deleteWorkflow(workflow.id),
+                        );
+                      },
+                    ),
+                  ),
                 ],
-              ],
+              ),
             ),
           ),
         ],
@@ -736,6 +733,8 @@ class _WorkflowRow extends StatelessWidget {
     required this.count,
     required this.onTap,
     required this.onRename,
+    required this.onDuplicate,
+    required this.onDelete,
     this.active = false,
   });
 
@@ -743,6 +742,8 @@ class _WorkflowRow extends StatelessWidget {
   final String count;
   final VoidCallback onTap;
   final VoidCallback onRename;
+  final VoidCallback onDuplicate;
+  final VoidCallback onDelete;
   final bool active;
 
   @override
@@ -785,18 +786,51 @@ class _WorkflowRow extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              IconButton(
+              _WorkflowRowIconButton(
                 tooltip: 'Rename',
-                visualDensity: VisualDensity.compact,
-                iconSize: 16,
-                color: SynthColors.mutedText,
                 onPressed: onRename,
-                icon: const Icon(Icons.edit_outlined),
+                icon: Icons.edit_outlined,
+              ),
+              _WorkflowRowIconButton(
+                tooltip: 'Duplicate',
+                onPressed: onDuplicate,
+                icon: Icons.copy_rounded,
+              ),
+              _WorkflowRowIconButton(
+                tooltip: 'Delete',
+                onPressed: onDelete,
+                icon: Icons.delete_outline_rounded,
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _WorkflowRowIconButton extends StatelessWidget {
+  const _WorkflowRowIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: tooltip,
+      constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+      padding: EdgeInsets.zero,
+      visualDensity: VisualDensity.compact,
+      iconSize: 15,
+      color: SynthColors.mutedText,
+      onPressed: onPressed,
+      icon: Icon(icon),
     );
   }
 }

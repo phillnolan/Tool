@@ -15,6 +15,8 @@ abstract interface class WorkflowCanvasRepository {
   Future<WorkflowDocument?> importWorkflow();
 
   Future<String?> exportWorkflow(WorkflowDocument workflow);
+
+  Future<WorkflowMediaAsset?> pickMediaAsset();
 }
 
 final class LocalWorkflowCanvasRepository implements WorkflowCanvasRepository {
@@ -55,11 +57,18 @@ final class LocalWorkflowCanvasRepository implements WorkflowCanvasRepository {
               outputPorts: [
                 WorkflowPort(
                   id: 'media',
-                  label: 'media',
+                  label: 'video',
                   direction: WorkflowPortDirection.output,
-                  dataType: WorkflowDataType.media,
+                  dataType: WorkflowDataType.video,
                 ),
               ],
+              data: WorkflowNodeData(
+                mediaAsset: WorkflowMediaAsset(
+                  path: '',
+                  name: 'Video nguon',
+                  kind: WorkflowMediaKind.video,
+                ),
+              ),
               bodyLines: ['Video nguon can dang.'],
             ),
             WorkflowNode(
@@ -68,7 +77,22 @@ final class LocalWorkflowCanvasRepository implements WorkflowCanvasRepository {
               title: 'Text / Prompt',
               position: Offset(180, 520),
               size: Size(320, 220),
-              inputPorts: [],
+              inputPorts: [
+                WorkflowPort(
+                  id: 'top',
+                  label: 'top',
+                  direction: WorkflowPortDirection.input,
+                  dataType: WorkflowDataType.text,
+                  isOptional: true,
+                ),
+                WorkflowPort(
+                  id: 'bottom',
+                  label: 'bottom',
+                  direction: WorkflowPortDirection.input,
+                  dataType: WorkflowDataType.text,
+                  isOptional: true,
+                ),
+              ],
               outputPorts: [
                 WorkflowPort(
                   id: 'text',
@@ -77,6 +101,7 @@ final class LocalWorkflowCanvasRepository implements WorkflowCanvasRepository {
                   dataType: WorkflowDataType.text,
                 ),
               ],
+              data: WorkflowNodeData(text: 'Caption ngan gon cho bai dang.'),
               bodyLines: ['Caption ngan gon cho bai dang.'],
             ),
             WorkflowNode(
@@ -153,6 +178,11 @@ final class LocalWorkflowCanvasRepository implements WorkflowCanvasRepository {
   }
 
   @override
+  Future<WorkflowMediaAsset?> pickMediaAsset() {
+    return storageService.pickMediaAsset();
+  }
+
+  @override
   WorkflowGraph loadInitialGraph() {
     return const WorkflowGraph(
       nodes: [
@@ -162,7 +192,22 @@ final class LocalWorkflowCanvasRepository implements WorkflowCanvasRepository {
           title: 'Text / Prompt',
           position: Offset(160, 240),
           size: Size(320, 220),
-          inputPorts: [],
+          inputPorts: [
+            WorkflowPort(
+              id: 'top',
+              label: 'top',
+              direction: WorkflowPortDirection.input,
+              dataType: WorkflowDataType.text,
+              isOptional: true,
+            ),
+            WorkflowPort(
+              id: 'bottom',
+              label: 'bottom',
+              direction: WorkflowPortDirection.input,
+              dataType: WorkflowDataType.text,
+              isOptional: true,
+            ),
+          ],
           outputPorts: [
             WorkflowPort(
               id: 'text',
@@ -171,6 +216,11 @@ final class LocalWorkflowCanvasRepository implements WorkflowCanvasRepository {
               dataType: WorkflowDataType.text,
             ),
           ],
+          data: WorkflowNodeData(
+            text:
+                'A compact product film with neon light,\n'
+                'fast editorial pacing, and premium detail.',
+          ),
           bodyLines: [
             'A compact product film with neon light,',
             'fast editorial pacing, and premium detail.',
@@ -187,11 +237,18 @@ final class LocalWorkflowCanvasRepository implements WorkflowCanvasRepository {
           outputPorts: [
             WorkflowPort(
               id: 'media',
-              label: 'media',
+              label: 'image',
               direction: WorkflowPortDirection.output,
-              dataType: WorkflowDataType.media,
+              dataType: WorkflowDataType.image,
             ),
           ],
+          data: WorkflowNodeData(
+            mediaAsset: WorkflowMediaAsset(
+              path: '',
+              name: 'Reference image A',
+              kind: WorkflowMediaKind.image,
+            ),
+          ),
           bodyLines: ['Nhan de Upload Media'],
         ),
         WorkflowNode(
@@ -204,39 +261,46 @@ final class LocalWorkflowCanvasRepository implements WorkflowCanvasRepository {
           outputPorts: [
             WorkflowPort(
               id: 'media',
-              label: 'media',
+              label: 'image',
               direction: WorkflowPortDirection.output,
-              dataType: WorkflowDataType.media,
+              dataType: WorkflowDataType.image,
             ),
           ],
+          data: WorkflowNodeData(
+            mediaAsset: WorkflowMediaAsset(
+              path: '',
+              name: 'Reference image B',
+              kind: WorkflowMediaKind.image,
+            ),
+          ),
           bodyLines: ['Nhan de Upload Media'],
         ),
         WorkflowNode(
           id: 'gemini-copy',
           kind: WorkflowNodeKind.geminiPrompt,
-          title: 'Gemini Prompt',
+          title: 'Generated Prompt',
           position: Offset(620, 330),
           size: Size(370, 230),
           inputPorts: [
             WorkflowPort(
-              id: 'text',
-              label: 'text',
+              id: 'prompt',
+              label: 'prompt',
               direction: WorkflowPortDirection.input,
               dataType: WorkflowDataType.text,
               isOptional: true,
             ),
             WorkflowPort(
-              id: 'media-1',
-              label: 'media 1',
+              id: 'image-1',
+              label: 'image 1',
               direction: WorkflowPortDirection.input,
-              dataType: WorkflowDataType.media,
+              dataType: WorkflowDataType.image,
               isOptional: true,
             ),
             WorkflowPort(
-              id: 'media-2',
-              label: 'media 2',
+              id: 'image-2',
+              label: 'image 2',
               direction: WorkflowPortDirection.input,
-              dataType: WorkflowDataType.media,
+              dataType: WorkflowDataType.image,
               isOptional: true,
             ),
           ],
@@ -248,8 +312,10 @@ final class LocalWorkflowCanvasRepository implements WorkflowCanvasRepository {
               dataType: WorkflowDataType.text,
             ),
           ],
-          warning: 'Chua cai API Key!',
-          footer: 'Double click de nhap',
+          bodyLines: ['Tao prompt moi tu prompt va anh tham chieu.'],
+          chips: ['Gemini'],
+          data: WorkflowNodeData(model: 'Gemini'),
+          footer: 'Double click de cau hinh',
         ),
         WorkflowNode(
           id: 'image-main',
@@ -266,15 +332,15 @@ final class LocalWorkflowCanvasRepository implements WorkflowCanvasRepository {
               isOptional: true,
             ),
             WorkflowPort(
-              id: 'ref-image-1',
-              label: 'ref img 1',
+              id: 'image-1',
+              label: 'image 1',
               direction: WorkflowPortDirection.input,
               dataType: WorkflowDataType.image,
               isOptional: true,
             ),
             WorkflowPort(
-              id: 'ref-image-2',
-              label: 'ref img 2',
+              id: 'image-2',
+              label: 'image 2',
               direction: WorkflowPortDirection.input,
               dataType: WorkflowDataType.image,
               isOptional: true,
@@ -288,6 +354,12 @@ final class LocalWorkflowCanvasRepository implements WorkflowCanvasRepository {
               dataType: WorkflowDataType.image,
             ),
           ],
+          data: WorkflowNodeData(
+            model: 'Imagen 4',
+            aspectRatio: '16:9',
+            quality: '1080p',
+            count: 1,
+          ),
           chips: ['16:9', 'x1', '1080p', 'Imagen 4'],
         ),
         WorkflowNode(
@@ -305,8 +377,8 @@ final class LocalWorkflowCanvasRepository implements WorkflowCanvasRepository {
               isOptional: true,
             ),
             WorkflowPort(
-              id: 'ref-image-1',
-              label: 'ref img 1',
+              id: 'image-1',
+              label: 'image 1',
               direction: WorkflowPortDirection.input,
               dataType: WorkflowDataType.image,
               isOptional: true,
@@ -320,6 +392,12 @@ final class LocalWorkflowCanvasRepository implements WorkflowCanvasRepository {
               dataType: WorkflowDataType.image,
             ),
           ],
+          data: WorkflowNodeData(
+            model: 'Imagen 4',
+            aspectRatio: '1:1',
+            quality: '4K',
+            count: 2,
+          ),
           chips: ['1:1', 'x2', '4K', 'Imagen 4'],
         ),
         WorkflowNode(
@@ -359,6 +437,13 @@ final class LocalWorkflowCanvasRepository implements WorkflowCanvasRepository {
               dataType: WorkflowDataType.video,
             ),
           ],
+          data: WorkflowNodeData(
+            model: 'Veo',
+            aspectRatio: '16:9',
+            quality: '1080p',
+            count: 1,
+            durationSeconds: 5,
+          ),
           chips: ['16:9', 'x1', '1080p', 'Fast', 'FRAME'],
         ),
         WorkflowNode(
@@ -401,30 +486,16 @@ final class LocalWorkflowCanvasRepository implements WorkflowCanvasRepository {
           size: Size(330, 210),
           inputPorts: [
             WorkflowPort(
-              id: 'stream-1',
-              label: 'stream 1',
-              direction: WorkflowPortDirection.input,
-              dataType: WorkflowDataType.stream,
-              isOptional: true,
-            ),
-            WorkflowPort(
-              id: 'stream-2',
-              label: 'stream 2',
+              id: 'input',
+              label: 'input',
               direction: WorkflowPortDirection.input,
               dataType: WorkflowDataType.stream,
               isOptional: true,
             ),
           ],
-          outputPorts: [
-            WorkflowPort(
-              id: 'stream-out',
-              label: 'stream_out',
-              direction: WorkflowPortDirection.output,
-              dataType: WorkflowDataType.stream,
-            ),
-          ],
+          outputPorts: [],
           chips: ['Goc'],
-          footer: '1 stream(s)',
+          footer: 'Double click de nhap duong dan',
         ),
       ],
       connections: [
@@ -433,7 +504,7 @@ final class LocalWorkflowCanvasRepository implements WorkflowCanvasRepository {
           fromNodeId: 'prompt-brief',
           fromPortId: 'text',
           toNodeId: 'gemini-copy',
-          toPortId: 'text',
+          toPortId: 'prompt',
           dataType: WorkflowDataType.text,
         ),
         WorkflowConnection(
@@ -441,8 +512,8 @@ final class LocalWorkflowCanvasRepository implements WorkflowCanvasRepository {
           fromNodeId: 'upload-reference-a',
           fromPortId: 'media',
           toNodeId: 'gemini-copy',
-          toPortId: 'media-1',
-          dataType: WorkflowDataType.media,
+          toPortId: 'image-1',
+          dataType: WorkflowDataType.image,
         ),
         WorkflowConnection(
           id: 'gemini-to-image',
@@ -457,7 +528,7 @@ final class LocalWorkflowCanvasRepository implements WorkflowCanvasRepository {
           fromNodeId: 'upload-reference-b',
           fromPortId: 'media',
           toNodeId: 'image-main',
-          toPortId: 'ref-image-1',
+          toPortId: 'image-1',
           dataType: WorkflowDataType.image,
         ),
         WorkflowConnection(
@@ -497,8 +568,8 @@ final class LocalWorkflowCanvasRepository implements WorkflowCanvasRepository {
           fromNodeId: 'merge-final',
           fromPortId: 'video',
           toNodeId: 'download-final',
-          toPortId: 'stream-1',
-          dataType: WorkflowDataType.stream,
+          toPortId: 'input',
+          dataType: WorkflowDataType.video,
         ),
       ],
     );

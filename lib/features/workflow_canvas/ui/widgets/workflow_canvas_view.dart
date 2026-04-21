@@ -14,6 +14,7 @@ import '../workflow_canvas_provider.dart';
 import '../workflow_canvas_state.dart';
 import 'workflow_canvas_painters.dart';
 import 'workflow_node_card.dart';
+import 'workflow_node_edit_dialogs.dart';
 
 enum _CanvasDragMode { none, pan, selection, nodes, connection }
 
@@ -34,6 +35,9 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
   List<_NodeWidgetSignature> _nodeLayerSignature = const [];
   Widget _nodeLayerChild = const SizedBox.shrink();
   Offset? _lastPointerLocal;
+  Offset? _lastClickLocal;
+  DateTime? _lastClickAt;
+  String? _lastClickNodeId;
   Size _viewportSize = Size.zero;
 
   @override
@@ -139,23 +143,16 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
                         ),
                         if (fullDetailNodes.isNotEmpty)
                           Positioned.fill(
-                            child: IgnorePointer(
-                              child: Transform(
-                                transform: Matrix4.identity()
-                                  ..translateByDouble(
-                                    state.viewportOffset.dx,
-                                    state.viewportOffset.dy,
-                                    0,
-                                    1,
-                                  )
-                                  ..scaleByDouble(
-                                    state.scale,
-                                    state.scale,
-                                    1,
-                                    1,
-                                  ),
-                                child: _cachedNodeLayer(state, fullDetailNodes),
-                              ),
+                            child: Transform(
+                              transform: Matrix4.identity()
+                                ..translateByDouble(
+                                  state.viewportOffset.dx,
+                                  state.viewportOffset.dy,
+                                  0,
+                                  1,
+                                )
+                                ..scaleByDouble(state.scale, state.scale, 1, 1),
+                              child: _cachedNodeLayer(state, fullDetailNodes),
                             ),
                           ),
                         if (state.selectionRect case final selectionRect?)
@@ -258,6 +255,8 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
         keyboard.isControlPressed || keyboard.isMetaPressed;
     if (isModifierPressed && event.logicalKey == LogicalKeyboardKey.keyA) {
       notifier.selectAll();
+    } else if (event.logicalKey == LogicalKeyboardKey.delete) {
+      notifier.deleteSelectedNodes();
     } else if (event.logicalKey == LogicalKeyboardKey.escape) {
       if (keyboard.isShiftPressed) {
         unawaited(windowManager.destroy());
@@ -339,6 +338,14 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
     final node = state.nodeAtCanvasPosition(canvasPoint);
     final additive = _isSelectionModifierPressed();
     if (node != null) {
+      if (_isNodeDoubleClick(node.id, event.localPosition)) {
+        _dragMode = _CanvasDragMode.none;
+        _lastPointerLocal = null;
+        unawaited(_handleNodeDoubleClick(node));
+        return;
+      }
+      _rememberNodeClick(node.id, event.localPosition);
+
       final wasSelected = state.selectedNodeIds.contains(node.id);
       if (_isCopyModifierPressed() && wasSelected) {
         notifier.copySelectedNodesForDrag();
@@ -357,6 +364,7 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
       return;
     }
 
+    _clearNodeClick();
     _dragMode = _CanvasDragMode.selection;
     notifier.beginSelection(event.localPosition, additive: additive);
   }
@@ -458,6 +466,166 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
     return keyboard.isControlPressed || keyboard.isMetaPressed;
   }
 
+  bool _isNodeDoubleClick(String nodeId, Offset localPosition) {
+    final lastClickAt = _lastClickAt;
+    final lastClickLocal = _lastClickLocal;
+    final isSameNode = _lastClickNodeId == nodeId;
+    if (lastClickAt == null || lastClickLocal == null || !isSameNode) {
+      return false;
+    }
+
+    final elapsed = DateTime.now().difference(lastClickAt);
+    return elapsed <= const Duration(milliseconds: 360) &&
+        (localPosition - lastClickLocal).distance <= 8;
+  }
+
+  void _rememberNodeClick(String nodeId, Offset localPosition) {
+    _lastClickNodeId = nodeId;
+    _lastClickAt = DateTime.now();
+    _lastClickLocal = localPosition;
+  }
+
+  void _clearNodeClick() {
+    _lastClickNodeId = null;
+    _lastClickAt = null;
+    _lastClickLocal = null;
+  }
+
+  Future<void> _handleNodeDoubleClick(WorkflowNode node) async {
+    _clearNodeClick();
+    final notifier = ref.read(workflowCanvasProvider.notifier);
+    switch (node.kind) {
+      case WorkflowNodeKind.prompt:
+        final text = await showWorkflowTextDialog(
+          context: context,
+          title: 'Edit prompt',
+          label: 'Prompt text',
+          initialValue: _editableTextFor(node),
+        );
+        if (!mounted || text == null) {
+          return;
+        }
+        notifier.updatePromptText(node.id, text);
+      case WorkflowNodeKind.uploadMedia:
+        await notifier.pickMediaForNode(node.id);
+      case WorkflowNodeKind.geminiPrompt:
+        final data = await showWorkflowGenerationDialog(
+          context: context,
+          title: 'Generated Prompt',
+          initialData: node.data,
+          includeDuration: false,
+        );
+        if (!mounted || data == null) {
+          return;
+        }
+        notifier.updateNodeSettings(node.id, data);
+      case WorkflowNodeKind.generateImage:
+        final data = await showWorkflowGenerationDialog(
+          context: context,
+          title: 'Generated Image',
+          initialData: node.data,
+          includeDuration: false,
+        );
+        if (!mounted || data == null) {
+          return;
+        }
+        notifier.updateNodeSettings(node.id, data);
+      case WorkflowNodeKind.generateVideo:
+        final data = await showWorkflowGenerationDialog(
+          context: context,
+          title: 'Generated Video',
+          initialData: node.data,
+          includeDuration: true,
+        );
+        if (!mounted || data == null) {
+          return;
+        }
+        notifier.updateNodeSettings(node.id, data);
+      case WorkflowNodeKind.delay:
+        final seconds = await showWorkflowIntegerDialog(
+          context: context,
+          title: 'Delay',
+          label: 'Seconds',
+          initialValue: node.data.delaySeconds,
+        );
+        if (!mounted || seconds == null) {
+          return;
+        }
+        notifier.updateDelaySeconds(node.id, seconds);
+      case WorkflowNodeKind.download:
+        final path = await showWorkflowTextDialog(
+          context: context,
+          title: 'Download',
+          label: 'Local path',
+          initialValue: node.data.downloadPath,
+          maxLines: 1,
+        );
+        if (!mounted || path == null) {
+          return;
+        }
+        notifier.updateDownloadPath(node.id, path);
+      case WorkflowNodeKind.promptList ||
+          WorkflowNodeKind.mergeVideo ||
+          WorkflowNodeKind.waitForAll ||
+          WorkflowNodeKind.postFacebook ||
+          WorkflowNodeKind.postYoutube ||
+          WorkflowNodeKind.postTiktok ||
+          WorkflowNodeKind.postInstagram ||
+          WorkflowNodeKind.frame:
+        break;
+    }
+  }
+
+  String _editableTextFor(WorkflowNode node) {
+    if (node.data.text.trim().isNotEmpty) {
+      return node.data.text;
+    }
+    return node.bodyLines.join('\n');
+  }
+
+  void _handleNodeOptionSelected(
+    WorkflowNode node,
+    String optionId,
+    String value,
+  ) {
+    final notifier = ref.read(workflowCanvasProvider.notifier);
+    switch (optionId) {
+      case 'model':
+        notifier.updateNodeSettings(node.id, node.data.copyWith(model: value));
+      case 'aspectRatio':
+        notifier.updateNodeSettings(
+          node.id,
+          node.data.copyWith(aspectRatio: value),
+        );
+      case 'quality':
+        notifier.updateNodeSettings(
+          node.id,
+          node.data.copyWith(quality: value),
+        );
+      case 'count':
+        final count = _intOptionValue(value);
+        if (count != null) {
+          notifier.updateNodeSettings(
+            node.id,
+            node.data.copyWith(count: count),
+          );
+        }
+      case 'durationSeconds':
+        final seconds = _intOptionValue(value);
+        if (seconds != null) {
+          notifier.updateNodeSettings(
+            node.id,
+            node.data.copyWith(durationSeconds: seconds),
+          );
+        }
+      case 'delaySeconds':
+        final seconds = _intOptionValue(value);
+        if (seconds != null) {
+          notifier.updateDelaySeconds(node.id, seconds);
+        }
+    }
+  }
+
   Widget _cachedNodeLayer(WorkflowCanvasState state, List<WorkflowNode> nodes) {
     final nextSignature = [
       for (final node in nodes) _NodeWidgetSignature.from(state, node),
@@ -485,6 +653,8 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
             runStatus: signature.runStatus,
             hoveredPortRef: signature.hoveredPortRef,
             connectionStart: signature.connectionStart,
+            compatiblePortIds: signature.compatiblePortIds,
+            onOptionSelected: _handleNodeOptionSelected,
           ),
         );
       }
@@ -567,6 +737,7 @@ final class _NodeWidgetSignature {
     required this.runStatus,
     required this.hoveredPortRef,
     required this.connectionStart,
+    required this.compatiblePortIds,
   });
 
   factory _NodeWidgetSignature.from(
@@ -580,9 +751,11 @@ final class _NodeWidgetSignature {
       runStatus: state.nodeRunStatuses[node.id] ?? WorkflowNodeRunStatus.idle,
       hoveredPortRef: _nodeScopedPortRef(state.hoveredPortRef, node.id),
       connectionStart: _nodeRelevantConnectionStart(
+        state,
         state.connectionDragStart,
         node,
       ),
+      compatiblePortIds: _compatiblePortIds(state, node),
     );
   }
 
@@ -592,6 +765,7 @@ final class _NodeWidgetSignature {
   final WorkflowNodeRunStatus runStatus;
   final WorkflowPortRef? hoveredPortRef;
   final WorkflowPortRef? connectionStart;
+  final Set<String> compatiblePortIds;
 
   @override
   bool operator ==(Object other) {
@@ -601,7 +775,8 @@ final class _NodeWidgetSignature {
         other.isHovered == isHovered &&
         other.runStatus == runStatus &&
         _samePortRef(other.hoveredPortRef, hoveredPortRef) &&
-        _samePortRef(other.connectionStart, connectionStart);
+        _samePortRef(other.connectionStart, connectionStart) &&
+        _setEquals(other.compatiblePortIds, compatiblePortIds);
   }
 
   @override
@@ -612,6 +787,7 @@ final class _NodeWidgetSignature {
     runStatus,
     _portRefHash(hoveredPortRef),
     _portRefHash(connectionStart),
+    Object.hashAllUnordered(compatiblePortIds),
   );
 }
 
@@ -624,6 +800,8 @@ class _WorldNodeOverlay extends StatelessWidget {
     required this.runStatus,
     this.hoveredPortRef,
     this.connectionStart,
+    required this.compatiblePortIds,
+    this.onOptionSelected,
   });
 
   final WorkflowNode node;
@@ -632,6 +810,8 @@ class _WorldNodeOverlay extends StatelessWidget {
   final WorkflowNodeRunStatus runStatus;
   final WorkflowPortRef? hoveredPortRef;
   final WorkflowPortRef? connectionStart;
+  final Set<String> compatiblePortIds;
+  final WorkflowNodeOptionSelected? onOptionSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -648,10 +828,20 @@ class _WorldNodeOverlay extends StatelessWidget {
           runStatus: runStatus,
           hoveredPortRef: hoveredPortRef,
           connectionStart: connectionStart,
+          compatiblePortIds: compatiblePortIds,
+          onOptionSelected: onOptionSelected,
         ),
       ),
     );
   }
+}
+
+int? _intOptionValue(String value) {
+  final digitsOnly = value.replaceAll(RegExp(r'[^0-9]'), '');
+  if (digitsOnly.isEmpty) {
+    return null;
+  }
+  return int.tryParse(digitsOnly);
 }
 
 WorkflowPortRef? _nodeScopedPortRef(WorkflowPortRef? portRef, String nodeId) {
@@ -662,6 +852,7 @@ WorkflowPortRef? _nodeScopedPortRef(WorkflowPortRef? portRef, String nodeId) {
 }
 
 WorkflowPortRef? _nodeRelevantConnectionStart(
+  WorkflowCanvasState state,
   WorkflowPortRef? start,
   WorkflowNode node,
 ) {
@@ -673,11 +864,39 @@ WorkflowPortRef? _nodeRelevantConnectionStart(
   }
   final targetPorts = start.isOutput ? node.inputPorts : node.outputPorts;
   for (final port in targetPorts) {
-    if (port.dataType == start.dataType) {
+    final candidate = WorkflowPortRef(
+      nodeId: node.id,
+      portId: port.id,
+      direction: port.direction,
+      dataType: port.dataType,
+    );
+    if (state.canConnectPorts(start, candidate)) {
       return start;
     }
   }
   return null;
+}
+
+Set<String> _compatiblePortIds(WorkflowCanvasState state, WorkflowNode node) {
+  final start = state.connectionDragStart;
+  if (start == null) {
+    return const {};
+  }
+
+  final targetPorts = start.isOutput ? node.inputPorts : node.outputPorts;
+  return {
+    for (final port in targetPorts)
+      if (state.canConnectPorts(
+        start,
+        WorkflowPortRef(
+          nodeId: node.id,
+          portId: port.id,
+          direction: port.direction,
+          dataType: port.dataType,
+        ),
+      ))
+        port.id,
+  };
 }
 
 bool _samePortRef(WorkflowPortRef? first, WorkflowPortRef? second) {
@@ -700,6 +919,13 @@ int _portRefHash(WorkflowPortRef? portRef) {
     portRef.direction,
     portRef.dataType,
   );
+}
+
+bool _setEquals<T>(Set<T> first, Set<T> second) {
+  if (first.length != second.length) {
+    return false;
+  }
+  return first.containsAll(second);
 }
 
 class _CanvasControls extends StatelessWidget {

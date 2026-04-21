@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/workflow_canvas_models.dart';
 import '../data/workflow_canvas_repository_provider.dart';
 import '../data/workflow_node_templates.dart';
+import 'workflow_canvas_layout.dart';
 import 'workflow_canvas_state.dart';
 
 const Duration _autosaveDelay = Duration(milliseconds: 450);
@@ -34,10 +35,11 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
       _autosaveTimer?.cancel();
     });
 
+    final fittedNodes = _fitNodes(activeWorkflow.graph.nodes);
     return WorkflowCanvasState(
       workflows: workflows,
       activeWorkflowId: activeWorkflow.id,
-      nodes: activeWorkflow.graph.nodes,
+      nodes: fittedNodes,
       connections: activeWorkflow.graph.connections,
       scale: 0.82,
       viewportOffset: const Offset(120, 90),
@@ -63,7 +65,7 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
       state = state.copyWith(
         workflows: workflows,
         activeWorkflowId: activeWorkflow.id,
-        nodes: activeWorkflow.graph.nodes,
+        nodes: _fitNodes(activeWorkflow.graph.nodes),
         connections: activeWorkflow.graph.connections,
         selectedNodeIds: const {},
         nodeRunStatuses: const {},
@@ -109,7 +111,7 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
 
     _commitGraphState(
       state.copyWith(
-        nodes: [...state.nodes, node],
+        nodes: [...state.nodes, _fitNode(node)],
         selectedNodeIds: Set.unmodifiable({node.id}),
         interaction: WorkflowCanvasInteraction.idle,
         selectionRect: null,
@@ -119,7 +121,7 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
   }
 
   void createWorkflow() {
-    final id = 'workflow-${DateTime.now().microsecondsSinceEpoch}';
+    final id = _nextWorkflowId();
     final workflow = WorkflowDocument(
       id: id,
       name: 'Workflow ${state.workflows.length + 1}',
@@ -130,12 +132,117 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
     state = snappedState.copyWith(
       workflows: [...snappedState.workflows, workflow],
       activeWorkflowId: id,
-      nodes: workflow.graph.nodes,
+      nodes: _fitNodes(workflow.graph.nodes),
       connections: workflow.graph.connections,
       selectedNodeIds: const {},
       nodeRunStatuses: const {},
       lastPersistenceMessage: 'Created ${workflow.name}',
     );
+    _scheduleAutosave();
+  }
+
+  void duplicateWorkflow(String workflowId) {
+    final snappedState = _withActiveWorkflowSnapshot(state);
+    final sourceWorkflow = _workflowById(snappedState.workflows, workflowId);
+    if (sourceWorkflow == null) {
+      return;
+    }
+
+    final workflow = sourceWorkflow.copyWith(
+      id: _nextWorkflowId(),
+      name: _copyWorkflowName(sourceWorkflow.name, snappedState.workflows),
+      updatedAt: DateTime.now(),
+    );
+    state = snappedState.copyWith(
+      workflows: [...snappedState.workflows, workflow],
+      activeWorkflowId: workflow.id,
+      nodes: _fitNodes(workflow.graph.nodes),
+      connections: workflow.graph.connections,
+      selectedNodeIds: const {},
+      nodeRunStatuses: const {},
+      interaction: WorkflowCanvasInteraction.idle,
+      selectionRect: null,
+      connectionDragStart: null,
+      connectionDragEnd: null,
+      hoveredNodeId: null,
+      hoveredPortRef: null,
+      lastPersistenceMessage: 'Duplicated ${sourceWorkflow.name}',
+    );
+    _syncSerialsFromState();
+    _scheduleAutosave();
+  }
+
+  void deleteWorkflow(String workflowId) {
+    final snappedState = _withActiveWorkflowSnapshot(state);
+    final workflowIndex = snappedState.workflows.indexWhere(
+      (workflow) => workflow.id == workflowId,
+    );
+    if (workflowIndex < 0) {
+      return;
+    }
+
+    if (snappedState.workflows.length == 1) {
+      final workflow = WorkflowDocument(
+        id: _nextWorkflowId(),
+        name: 'Workflow 1',
+        graph: const WorkflowGraph(nodes: [], connections: []),
+        updatedAt: DateTime.now(),
+      );
+      state = snappedState.copyWith(
+        workflows: [workflow],
+        activeWorkflowId: workflow.id,
+        nodes: const [],
+        connections: const [],
+        selectedNodeIds: const {},
+        nodeRunStatuses: const {},
+        interaction: WorkflowCanvasInteraction.idle,
+        selectionRect: null,
+        connectionDragStart: null,
+        connectionDragEnd: null,
+        hoveredNodeId: null,
+        hoveredPortRef: null,
+        lastPersistenceMessage: 'Deleted workflow',
+      );
+      _syncSerialsFromState();
+      _scheduleAutosave();
+      return;
+    }
+
+    final remainingWorkflows = [
+      for (final workflow in snappedState.workflows)
+        if (workflow.id != workflowId) workflow,
+    ];
+    final nextActiveWorkflowId = workflowId == snappedState.activeWorkflowId
+        ? remainingWorkflows[math.min(
+                workflowIndex,
+                remainingWorkflows.length - 1,
+              )]
+              .id
+        : snappedState.activeWorkflowId;
+    final activeWorkflow = _workflowById(
+      remainingWorkflows,
+      nextActiveWorkflowId,
+    );
+    if (activeWorkflow == null) {
+      return;
+    }
+
+    state = snappedState.copyWith(
+      workflows: remainingWorkflows,
+      activeWorkflowId: activeWorkflow.id,
+      nodes: _fitNodes(activeWorkflow.graph.nodes),
+      connections: activeWorkflow.graph.connections,
+      selectedNodeIds: const {},
+      nodeRunStatuses: const {},
+      interaction: WorkflowCanvasInteraction.idle,
+      selectionRect: null,
+      connectionDragStart: null,
+      connectionDragEnd: null,
+      hoveredNodeId: null,
+      hoveredPortRef: null,
+      lastPersistenceMessage: 'Deleted workflow',
+    );
+    _syncSerialsFromState();
     _scheduleAutosave();
   }
 
@@ -152,7 +259,7 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
 
     state = snappedState.copyWith(
       activeWorkflowId: workflow.id,
-      nodes: workflow.graph.nodes,
+      nodes: _fitNodes(workflow.graph.nodes),
       connections: workflow.graph.connections,
       selectedNodeIds: const {},
       nodeRunStatuses: const {},
@@ -196,7 +303,7 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
       state = snappedState.copyWith(
         workflows: [...snappedState.workflows, workflow],
         activeWorkflowId: workflow.id,
-        nodes: workflow.graph.nodes,
+        nodes: _fitNodes(workflow.graph.nodes),
         connections: workflow.graph.connections,
         selectedNodeIds: const {},
         nodeRunStatuses: const {},
@@ -235,6 +342,66 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
       }
       state = state.copyWith(lastPersistenceMessage: 'Export failed: $error');
     }
+  }
+
+  void updatePromptText(String nodeId, String text) {
+    _updateNode(
+      nodeId,
+      (node) => _nodeWithData(node, node.data.copyWith(text: text)),
+    );
+  }
+
+  void updateNodeSettings(String nodeId, WorkflowNodeData data) {
+    _updateNode(nodeId, (node) => _nodeWithData(node, data));
+  }
+
+  void updateDelaySeconds(String nodeId, int seconds) {
+    if (seconds < 0) {
+      return;
+    }
+    _updateNode(
+      nodeId,
+      (node) => _nodeWithData(node, node.data.copyWith(delaySeconds: seconds)),
+    );
+  }
+
+  void updateDownloadPath(String nodeId, String path) {
+    _updateNode(
+      nodeId,
+      (node) => _nodeWithData(node, node.data.copyWith(downloadPath: path)),
+    );
+  }
+
+  Future<void> pickMediaForNode(String nodeId) async {
+    final node = state.nodeById(nodeId);
+    if (node == null || node.kind != WorkflowNodeKind.uploadMedia) {
+      return;
+    }
+
+    try {
+      final media = await ref
+          .read(workflowCanvasRepositoryProvider)
+          .pickMediaAsset();
+      if (_isDisposed || media == null) {
+        return;
+      }
+      setUploadMediaAsset(nodeId, media);
+    } on Object catch (error) {
+      if (_isDisposed) {
+        return;
+      }
+      state = state.copyWith(
+        lastPersistenceMessage: 'Media pick failed: $error',
+      );
+    }
+  }
+
+  void setUploadMediaAsset(String nodeId, WorkflowMediaAsset media) {
+    _updateNode(
+      nodeId,
+      (node) => _nodeWithData(node, node.data.copyWith(mediaAsset: media)),
+      removeOutgoingConnections: true,
+    );
   }
 
   Future<void> runActiveWorkflow() async {
@@ -381,6 +548,36 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
     state = state.copyWith(
       selectedNodeIds: Set.unmodifiable(state.nodes.map((node) => node.id)),
       selectionRect: null,
+    );
+  }
+
+  void deleteSelectedNodes() {
+    if (state.selectedNodeIds.isEmpty) {
+      return;
+    }
+
+    final deletedNodeIds = state.selectedNodeIds;
+    _commitGraphState(
+      state.copyWith(
+        nodes: [
+          for (final node in state.nodes)
+            if (!deletedNodeIds.contains(node.id)) node,
+        ],
+        connections: [
+          for (final connection in state.connections)
+            if (!deletedNodeIds.contains(connection.fromNodeId) &&
+                !deletedNodeIds.contains(connection.toNodeId))
+              connection,
+        ],
+        selectedNodeIds: const {},
+        interaction: WorkflowCanvasInteraction.idle,
+        selectionRect: null,
+        connectionDragStart: null,
+        connectionDragEnd: null,
+        hoveredNodeId: null,
+        hoveredPortRef: null,
+        nodeRunStatuses: const {},
+      ),
     );
   }
 
@@ -586,10 +783,23 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
       toPortId: input.portId,
       dataType: output.dataType,
     );
+    final nextConnections = [
+      for (final existingConnection in state.connections)
+        if (existingConnection.toNodeId != input.nodeId ||
+            existingConnection.toPortId != input.portId)
+          existingConnection,
+      connection,
+    ];
+    final nextNodes = _nodesAfterConnection(
+      nodes: state.nodes,
+      connections: nextConnections,
+      connection: connection,
+    );
 
     _commitGraphState(
       state.copyWith(
-        connections: [...state.connections, connection],
+        nodes: nextNodes,
+        connections: nextConnections,
         interaction: WorkflowCanvasInteraction.idle,
         connectionDragStart: null,
         connectionDragEnd: null,
@@ -671,6 +881,358 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
       for (final node in state.nodes)
         if (!orderedSet.contains(node.id)) node,
     ];
+  }
+
+  void _updateNode(
+    String nodeId,
+    WorkflowNode Function(WorkflowNode node) transform, {
+    bool removeOutgoingConnections = false,
+  }) {
+    var didUpdate = false;
+    final nextNodes = [
+      for (final node in state.nodes)
+        if (node.id == nodeId)
+          () {
+            didUpdate = true;
+            return _fitNode(transform(node));
+          }()
+        else
+          node,
+    ];
+    if (!didUpdate) {
+      return;
+    }
+
+    final nextConnections = removeOutgoingConnections
+        ? [
+            for (final connection in state.connections)
+              if (connection.fromNodeId != nodeId) connection,
+          ]
+        : state.connections;
+    _commitGraphState(
+      state.copyWith(
+        nodes: nextNodes,
+        connections: nextConnections,
+        nodeRunStatuses: const {},
+      ),
+    );
+  }
+
+  WorkflowNode _nodeWithData(WorkflowNode node, WorkflowNodeData data) {
+    final draft = node.copyWith(data: data);
+    return switch (node.kind) {
+      WorkflowNodeKind.prompt => draft.copyWith(
+        bodyLines: _textPreviewLines(
+          data.text,
+          emptyText: 'Double click de nhap prompt.',
+        ),
+        footer: data.text.trim().isEmpty
+            ? 'Double click de nhap'
+            : 'Double click de sua',
+      ),
+      WorkflowNodeKind.uploadMedia => _uploadMediaNodeWithData(draft, data),
+      WorkflowNodeKind.geminiPrompt => draft.copyWith(
+        bodyLines: const ['Tao prompt moi tu prompt va anh tham chieu.'],
+        chips: [_nonEmpty(data.model, fallback: 'Gemini')],
+        footer: 'Double click de cau hinh',
+      ),
+      WorkflowNodeKind.generateImage => draft.copyWith(
+        chips: _generationChips(data, includeDuration: false),
+      ),
+      WorkflowNodeKind.generateVideo => draft.copyWith(
+        chips: _generationChips(data, includeDuration: true),
+      ),
+      WorkflowNodeKind.delay => draft.copyWith(
+        chips: ['${data.delaySeconds}s'],
+        footer: 'Cho truoc buoc tiep theo',
+      ),
+      WorkflowNodeKind.download => draft.copyWith(
+        bodyLines: [
+          data.downloadPath.trim().isEmpty
+              ? 'Double click de nhap duong dan.'
+              : data.downloadPath.trim(),
+        ],
+        footer: 'Tai input ve may',
+      ),
+      WorkflowNodeKind.promptList ||
+      WorkflowNodeKind.mergeVideo ||
+      WorkflowNodeKind.waitForAll ||
+      WorkflowNodeKind.postFacebook ||
+      WorkflowNodeKind.postYoutube ||
+      WorkflowNodeKind.postTiktok ||
+      WorkflowNodeKind.postInstagram ||
+      WorkflowNodeKind.frame => draft,
+    };
+  }
+
+  WorkflowNode _uploadMediaNodeWithData(
+    WorkflowNode node,
+    WorkflowNodeData data,
+  ) {
+    final media = data.mediaAsset;
+    if (media == null) {
+      return node.copyWith(
+        outputPorts: const [
+          WorkflowPort(
+            id: 'media',
+            label: 'media',
+            direction: WorkflowPortDirection.output,
+            dataType: WorkflowDataType.media,
+          ),
+        ],
+        bodyLines: const ['Double click de chon anh hoac video.'],
+        chips: const [],
+        footer: 'Chua co media',
+      );
+    }
+
+    final label = switch (media.kind) {
+      WorkflowMediaKind.image => 'image',
+      WorkflowMediaKind.video => 'video',
+    };
+    return node.copyWith(
+      outputPorts: [
+        WorkflowPort(
+          id: 'media',
+          label: label,
+          direction: WorkflowPortDirection.output,
+          dataType: media.dataType,
+        ),
+      ],
+      bodyLines: [media.name],
+      chips: [label.toUpperCase()],
+      footer: media.path,
+    );
+  }
+
+  List<WorkflowNode> _nodesAfterConnection({
+    required List<WorkflowNode> nodes,
+    required List<WorkflowConnection> connections,
+    required WorkflowConnection connection,
+  }) {
+    return [
+      for (final node in nodes)
+        if (node.id == connection.toNodeId)
+          _fitNode(
+            _expandDynamicPorts(
+              _bindInputPortDataType(node, connection),
+              connections,
+            ),
+          )
+        else
+          node,
+    ];
+  }
+
+  WorkflowNode _bindInputPortDataType(
+    WorkflowNode node,
+    WorkflowConnection connection,
+  ) {
+    if (node.kind == WorkflowNodeKind.delay ||
+        node.kind == WorkflowNodeKind.waitForAll) {
+      final outputPortId = connection.toPortId.replaceFirst(
+        'input-',
+        'output-',
+      );
+      return node.copyWith(
+        inputPorts: [
+          for (final port in node.inputPorts)
+            if (port.id == connection.toPortId)
+              _portWithDataType(port, connection.dataType)
+            else
+              port,
+        ],
+        outputPorts: [
+          for (final port in node.outputPorts)
+            if (port.id == outputPortId)
+              _portWithDataType(port, connection.dataType)
+            else
+              port,
+        ],
+      );
+    }
+
+    if (node.kind == WorkflowNodeKind.download) {
+      return node.copyWith(
+        inputPorts: [
+          for (final port in node.inputPorts)
+            if (port.id == connection.toPortId)
+              _portWithDataType(port, connection.dataType)
+            else
+              port,
+        ],
+      );
+    }
+
+    return node;
+  }
+
+  WorkflowNode _expandDynamicPorts(
+    WorkflowNode node,
+    List<WorkflowConnection> connections,
+  ) {
+    return switch (node.kind) {
+      WorkflowNodeKind.geminiPrompt ||
+      WorkflowNodeKind.generateImage => _ensureTrailingNumberedInputPort(
+        node: node,
+        connections: connections,
+        idPrefix: 'image',
+        labelPrefix: 'image',
+        dataType: WorkflowDataType.image,
+      ),
+      WorkflowNodeKind.mergeVideo => _ensureTrailingNumberedInputPort(
+        node: node,
+        connections: connections,
+        idPrefix: 'video',
+        labelPrefix: 'video',
+        dataType: WorkflowDataType.video,
+      ),
+      WorkflowNodeKind.delay || WorkflowNodeKind.waitForAll =>
+        _ensureTrailingPassThroughPorts(node, connections),
+      _ => node,
+    };
+  }
+
+  WorkflowNode _ensureTrailingNumberedInputPort({
+    required WorkflowNode node,
+    required List<WorkflowConnection> connections,
+    required String idPrefix,
+    required String labelPrefix,
+    required WorkflowDataType dataType,
+  }) {
+    final ports = node.inputPorts
+        .where((port) => port.id.startsWith('$idPrefix-'))
+        .toList(growable: false);
+    if (ports.isEmpty ||
+        ports.any(
+          (port) => !_hasConnectionToPort(connections, node.id, port.id),
+        )) {
+      return node;
+    }
+
+    final nextIndex = _nextNumberedPortIndex(ports, '$idPrefix-');
+    return node.copyWith(
+      inputPorts: [
+        ...node.inputPorts,
+        WorkflowPort(
+          id: '$idPrefix-$nextIndex',
+          label: '$labelPrefix $nextIndex',
+          direction: WorkflowPortDirection.input,
+          dataType: dataType,
+          isOptional: true,
+        ),
+      ],
+    );
+  }
+
+  WorkflowNode _ensureTrailingPassThroughPorts(
+    WorkflowNode node,
+    List<WorkflowConnection> connections,
+  ) {
+    final ports = node.inputPorts
+        .where((port) => port.id.startsWith('input-'))
+        .toList(growable: false);
+    if (ports.isEmpty ||
+        ports.any(
+          (port) => !_hasConnectionToPort(connections, node.id, port.id),
+        )) {
+      return node;
+    }
+
+    final nextIndex = _nextNumberedPortIndex(ports, 'input-');
+    return node.copyWith(
+      inputPorts: [
+        ...node.inputPorts,
+        WorkflowPort(
+          id: 'input-$nextIndex',
+          label: 'input $nextIndex',
+          direction: WorkflowPortDirection.input,
+          dataType: WorkflowDataType.stream,
+          isOptional: true,
+        ),
+      ],
+      outputPorts: [
+        ...node.outputPorts,
+        WorkflowPort(
+          id: 'output-$nextIndex',
+          label: 'output $nextIndex',
+          direction: WorkflowPortDirection.output,
+          dataType: WorkflowDataType.stream,
+        ),
+      ],
+    );
+  }
+
+  WorkflowPort _portWithDataType(WorkflowPort port, WorkflowDataType dataType) {
+    return WorkflowPort(
+      id: port.id,
+      label: port.label,
+      direction: port.direction,
+      dataType: dataType,
+      isOptional: port.isOptional,
+    );
+  }
+
+  bool _hasConnectionToPort(
+    List<WorkflowConnection> connections,
+    String nodeId,
+    String portId,
+  ) {
+    return connections.any(
+      (connection) =>
+          connection.toNodeId == nodeId && connection.toPortId == portId,
+    );
+  }
+
+  int _nextNumberedPortIndex(List<WorkflowPort> ports, String idPrefix) {
+    var maxIndex = 0;
+    for (final port in ports) {
+      final index = int.tryParse(port.id.replaceFirst(idPrefix, ''));
+      if (index != null && index > maxIndex) {
+        maxIndex = index;
+      }
+    }
+    return maxIndex + 1;
+  }
+
+  List<String> _textPreviewLines(String text, {required String emptyText}) {
+    final lines = text
+        .split(RegExp(r'\r?\n'))
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList(growable: false);
+    return lines.isEmpty ? [emptyText] : lines;
+  }
+
+  List<String> _generationChips(
+    WorkflowNodeData data, {
+    required bool includeDuration,
+  }) {
+    return [
+      _nonEmpty(data.aspectRatio, fallback: '16:9'),
+      'x${math.max(1, data.count)}',
+      _nonEmpty(data.quality, fallback: '1080p'),
+      _nonEmpty(data.model, fallback: includeDuration ? 'Veo' : 'Imagen 4'),
+      if (includeDuration) '${math.max(1, data.durationSeconds)}s',
+    ];
+  }
+
+  String _nonEmpty(String value, {required String fallback}) {
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? fallback : trimmed;
+  }
+
+  List<WorkflowNode> _fitNodes(List<WorkflowNode> nodes) {
+    return [for (final node in nodes) _fitNode(node)];
+  }
+
+  WorkflowNode _fitNode(WorkflowNode node) {
+    final minimumSize = workflowNodeTemplate(node.kind).size;
+    final fittedSize = workflowFittedNodeSize(node, minimumSize: minimumSize);
+    if (fittedSize == node.size) {
+      return node;
+    }
+    return node.copyWith(size: fittedSize);
   }
 
   void _commitGraphState(
@@ -770,6 +1332,34 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
       candidate = '$idPrefix-$serial';
     }
     _createdConnectionSerial = serial;
+    return candidate;
+  }
+
+  String _nextWorkflowId() {
+    final existingIds = {for (final workflow in state.workflows) workflow.id};
+    String candidate;
+    do {
+      candidate = 'workflow-${DateTime.now().microsecondsSinceEpoch}';
+    } while (existingIds.contains(candidate));
+    return candidate;
+  }
+
+  String _copyWorkflowName(
+    String sourceName,
+    List<WorkflowDocument> workflows,
+  ) {
+    final names = {for (final workflow in workflows) workflow.name};
+    final baseName = '$sourceName Copy';
+    if (!names.contains(baseName)) {
+      return baseName;
+    }
+
+    var serial = 2;
+    var candidate = '$baseName $serial';
+    while (names.contains(candidate)) {
+      serial++;
+      candidate = '$baseName $serial';
+    }
     return candidate;
   }
 
