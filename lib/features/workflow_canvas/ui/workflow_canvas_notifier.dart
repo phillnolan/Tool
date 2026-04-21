@@ -3,13 +3,18 @@ import 'dart:ui';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/workflow_canvas_models.dart';
 import '../data/workflow_canvas_repository_provider.dart';
+import '../data/workflow_node_templates.dart';
+import 'workflow_canvas_layout.dart';
 import 'workflow_canvas_state.dart';
 
 final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
   Offset? _selectionStartCanvas;
   Set<String> _selectionBaseNodeIds = const {};
   bool _didFitInitialViewport = false;
+  Size? _lastViewportSize;
+  int _createdNodeSerial = 0;
 
   @override
   WorkflowCanvasState build() {
@@ -27,11 +32,29 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
   }
 
   void applyInitialViewport(Size viewportSize) {
+    _lastViewportSize = viewportSize;
     if (_didFitInitialViewport || viewportSize.isEmpty) {
       return;
     }
     _didFitInitialViewport = true;
     fitWorkflow(viewportSize, maxInitialScale: 0.9);
+  }
+
+  /// Adds a node of [kind] near the center of the current viewport.
+  void addNode(WorkflowNodeKind kind) {
+    final template = workflowNodeTemplate(kind);
+    final id = _nextNodeId(template.idPrefix);
+    final node = template.createNode(
+      id: id,
+      position: _nextNodePosition(template.size),
+    );
+
+    state = state.copyWith(
+      nodes: [...state.nodes, node],
+      selectedNodeIds: Set.unmodifiable({node.id}),
+      interaction: WorkflowCanvasInteraction.idle,
+      selectionRect: null,
+    );
   }
 
   void zoomAt(Offset focalPoint, double scaleFactor) {
@@ -223,5 +246,38 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
       return;
     }
     state = state.copyWith(hoveredNodeId: nodeId);
+  }
+
+  String _nextNodeId(String idPrefix) {
+    final existingIds = {for (final node in state.nodes) node.id};
+    var serial = _createdNodeSerial + 1;
+    var candidate = '$idPrefix-$serial';
+    while (existingIds.contains(candidate)) {
+      serial++;
+      candidate = '$idPrefix-$serial';
+    }
+    _createdNodeSerial = serial;
+    return candidate;
+  }
+
+  Offset _nextNodePosition(Size nodeSize) {
+    final viewportSize = _lastViewportSize;
+    final viewportCenter = viewportSize == null || viewportSize.isEmpty
+        ? state.workflowBounds.center
+        : state.screenToCanvas(
+            Offset(viewportSize.width / 2, viewportSize.height / 2),
+          );
+    final stagger = (_createdNodeSerial - 1) % 6;
+    final rawPosition =
+        viewportCenter -
+        Offset(nodeSize.width / 2, nodeSize.height / 2) +
+        Offset(stagger * 28, stagger * 24);
+    final maxX = math.max(0.0, workflowCanvasExtent.width - nodeSize.width);
+    final maxY = math.max(0.0, workflowCanvasExtent.height - nodeSize.height);
+
+    return Offset(
+      rawPosition.dx.clamp(0.0, maxX).toDouble(),
+      rawPosition.dy.clamp(0.0, maxY).toDouble(),
+    );
   }
 }

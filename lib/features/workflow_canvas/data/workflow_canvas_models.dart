@@ -9,6 +9,12 @@ enum WorkflowNodeKind {
   generateVideo,
   mergeVideo,
   download,
+  delay,
+  waitForAll,
+  postFacebook,
+  postYoutube,
+  postTiktok,
+  postInstagram,
   frame,
 }
 

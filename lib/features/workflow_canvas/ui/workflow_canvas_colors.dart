@@ -76,6 +76,36 @@ WorkflowNodePalette workflowNodePalette(WorkflowNodeKind kind) {
       stroke: Color(0xFF72F1B8),
       icon: Icons.save_alt_rounded,
     ),
+    WorkflowNodeKind.delay => const WorkflowNodePalette(
+      header: Color(0xFF5A4B2A),
+      stroke: Color(0xFFFEDE5D),
+      icon: Icons.timer_outlined,
+    ),
+    WorkflowNodeKind.waitForAll => const WorkflowNodePalette(
+      header: Color(0xFF5A4B2A),
+      stroke: Color(0xFFFEDE5D),
+      icon: Icons.call_merge_rounded,
+    ),
+    WorkflowNodeKind.postFacebook => const WorkflowNodePalette(
+      header: Color(0xFF1877F2),
+      stroke: Color(0xFF8AB4F8),
+      icon: Icons.facebook_outlined,
+    ),
+    WorkflowNodeKind.postYoutube => const WorkflowNodePalette(
+      header: Color(0xFFC00000),
+      stroke: Color(0xFFFF0000),
+      icon: Icons.play_circle_outline_rounded,
+    ),
+    WorkflowNodeKind.postTiktok => const WorkflowNodePalette(
+      header: Color(0xFF000000),
+      stroke: Color(0xFFEE1D52),
+      icon: Icons.music_note_outlined,
+    ),
+    WorkflowNodeKind.postInstagram => const WorkflowNodePalette(
+      header: Color(0xFF000000),
+      stroke: Color(0xFFEE1D52),
+      icon: Icons.music_note_outlined,
+    ),
     WorkflowNodeKind.frame => const WorkflowNodePalette(
       header: Color(0xFF5A4B2A),
       stroke: Color(0xFFFEDE5D),

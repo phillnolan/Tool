@@ -370,10 +370,35 @@ class _WorkflowSidebar extends StatelessWidget {
                   label: 'Ghep Video (Merge)',
                 ),
                 SizedBox(height: 16),
+                _SidebarSectionTitle('FLOW'),
+                _PaletteTile(kind: WorkflowNodeKind.delay, label: 'Delay'),
+                _PaletteTile(
+                  kind: WorkflowNodeKind.waitForAll,
+                  label: 'Wait For All',
+                ),
+                SizedBox(height: 16),
                 _SidebarSectionTitle('OUTPUT'),
                 _PaletteTile(
                   kind: WorkflowNodeKind.download,
                   label: 'Download',
+                ),
+                SizedBox(height: 16),
+                _SidebarSectionTitle('PUBLISH'),
+                _PaletteTile(
+                  kind: WorkflowNodeKind.postFacebook,
+                  label: 'Post Facebook',
+                ),
+                _PaletteTile(
+                  kind: WorkflowNodeKind.postYoutube,
+                  label: 'Post YouTube',
+                ),
+                _PaletteTile(
+                  kind: WorkflowNodeKind.postTiktok,
+                  label: 'Post TikTok',
+                ),
+                _PaletteTile(
+                  kind: WorkflowNodeKind.postInstagram,
+                  label: 'Post Instagram',
                 ),
                 SizedBox(height: 16),
                 _SidebarSectionTitle('CONG CU'),
@@ -428,54 +453,69 @@ class _SidebarSectionTitle extends StatelessWidget {
   }
 }
 
-class _PaletteTile extends StatelessWidget {
+class _PaletteTile extends ConsumerWidget {
   const _PaletteTile({required this.kind, required this.label});
 
   final WorkflowNodeKind kind;
   final String label;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = workflowNodePalette(kind);
-    return Container(
-      height: 52,
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
-        color: SynthColors.elevated.withValues(alpha: 0.52),
-        border: Border.all(color: SynthColors.border.withValues(alpha: 0.38)),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 4,
-            height: double.infinity,
-            decoration: BoxDecoration(
-              color: palette.stroke,
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(8),
-                bottomLeft: Radius.circular(8),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: SizedBox(
+        height: 52,
+        child: Tooltip(
+          message: 'Add $label',
+          child: Material(
+            color: SynthColors.elevated.withValues(alpha: 0.52),
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              side: BorderSide(
+                color: SynthColors.border.withValues(alpha: 0.38),
+              ),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: InkWell(
+              hoverColor: SynthColors.hover,
+              onTap: () =>
+                  ref.read(workflowCanvasProvider.notifier).addNode(kind),
+              child: Row(
+                children: [
+                  Container(
+                    width: 4,
+                    height: double.infinity,
+                    decoration: BoxDecoration(
+                      color: palette.stroke,
+                      borderRadius: const BorderRadius.only(
+                        topLeft: Radius.circular(8),
+                        bottomLeft: Radius.circular(8),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Icon(palette.icon, color: palette.stroke, size: 20),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: SynthColors.softText,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
               ),
             ),
           ),
-          const SizedBox(width: 14),
-          Icon(palette.icon, color: palette.stroke, size: 20),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: SynthColors.softText,
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-        ],
+        ),
       ),
     );
   }
