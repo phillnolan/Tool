@@ -194,6 +194,41 @@ void main() {
     );
   });
 
+  testWidgets('canvas zoom controls update the viewport scale', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(home: Scaffold(body: WorkflowCanvasView())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(WorkflowCanvasView)),
+    );
+    final initialScale = container.read(workflowCanvasProvider).scale;
+
+    await tester.tap(find.byTooltip('Zoom in'));
+    await tester.pump();
+
+    final zoomedInState = container.read(workflowCanvasProvider);
+    expect(zoomedInState.scale, greaterThan(initialScale));
+    expect(zoomedInState.selectionRect, isNull);
+    expect(zoomedInState.interaction, WorkflowCanvasInteraction.idle);
+
+    await tester.tap(find.byTooltip('Zoom out'));
+    await tester.pump();
+
+    final zoomedOutState = container.read(workflowCanvasProvider);
+    expect(zoomedOutState.scale, lessThan(zoomedInState.scale));
+    expect(zoomedOutState.selectionRect, isNull);
+    expect(zoomedOutState.interaction, WorkflowCanvasInteraction.idle);
+  });
+
   test('marquee selection selects nodes intersecting the drag rectangle', () {
     final container = ProviderContainer();
     addTearDown(container.dispose);

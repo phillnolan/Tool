@@ -33,6 +33,9 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
   final GlobalKey _dropTargetKey = GlobalKey(
     debugLabel: 'Workflow drop target',
   );
+  final GlobalKey _canvasControlsKey = GlobalKey(
+    debugLabel: 'Workflow canvas controls',
+  );
   final Map<String, _CachedNodeWidget> _nodeWidgetCache = {};
   _CanvasDragMode _dragMode = _CanvasDragMode.none;
   List<_NodeWidgetSignature> _nodeLayerSignature = const [];
@@ -184,6 +187,7 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
                           left: 18,
                           top: 18,
                           child: _CanvasControls(
+                            key: _canvasControlsKey,
                             scale: state.scale,
                             onFit: () => ref
                                 .read(workflowCanvasProvider.notifier)
@@ -304,8 +308,14 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
 
   void _handlePointerDown(PointerDownEvent event) {
     _focusNode.requestFocus();
-    _lastPointerLocal = event.localPosition;
+    if (_isCanvasControlPointer(event.position)) {
+      _dragMode = _CanvasDragMode.none;
+      _lastPointerLocal = null;
+      _clearNodeClick();
+      return;
+    }
 
+    _lastPointerLocal = event.localPosition;
     final state = ref.read(workflowCanvasProvider);
     final notifier = ref.read(workflowCanvasProvider.notifier);
     final isPanButton = _hasButton(event.buttons, kMiddleMouseButton);
@@ -457,6 +467,16 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
 
   bool _hasButton(int buttons, int button) {
     return buttons & button != 0;
+  }
+
+  bool _isCanvasControlPointer(Offset globalPosition) {
+    final renderObject = _canvasControlsKey.currentContext?.findRenderObject();
+    if (renderObject is! RenderBox || !renderObject.attached) {
+      return false;
+    }
+
+    final localPosition = renderObject.globalToLocal(globalPosition);
+    return (Offset.zero & renderObject.size).contains(localPosition);
   }
 
   bool _isSelectionModifierPressed() {
@@ -1157,6 +1177,7 @@ bool _setEquals<T>(Set<T> first, Set<T> second) {
 
 class _CanvasControls extends StatelessWidget {
   const _CanvasControls({
+    super.key,
     required this.scale,
     required this.onFit,
     required this.onZoomIn,
