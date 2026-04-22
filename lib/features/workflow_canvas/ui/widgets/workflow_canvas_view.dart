@@ -571,39 +571,6 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
         notifier.updatePromptText(node.id, text);
       case WorkflowNodeKind.uploadMedia:
         await notifier.pickMediaForNode(node.id);
-      case WorkflowNodeKind.geminiPrompt:
-        final data = await showWorkflowGenerationDialog(
-          context: context,
-          title: 'Generated Prompt',
-          initialData: node.data,
-          includeDuration: false,
-        );
-        if (!mounted || data == null) {
-          return;
-        }
-        notifier.updateNodeSettings(node.id, data);
-      case WorkflowNodeKind.generateImage:
-        final data = await showWorkflowGenerationDialog(
-          context: context,
-          title: 'Generated Image',
-          initialData: node.data,
-          includeDuration: false,
-        );
-        if (!mounted || data == null) {
-          return;
-        }
-        notifier.updateNodeSettings(node.id, data);
-      case WorkflowNodeKind.generateVideo:
-        final data = await showWorkflowGenerationDialog(
-          context: context,
-          title: 'Generated Video',
-          initialData: node.data,
-          includeDuration: true,
-        );
-        if (!mounted || data == null) {
-          return;
-        }
-        notifier.updateNodeSettings(node.id, data);
       case WorkflowNodeKind.delay:
         final seconds = await showWorkflowIntegerDialog(
           context: context,
@@ -628,6 +595,9 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
         }
         notifier.updateDownloadPath(node.id, path);
       case WorkflowNodeKind.promptList ||
+          WorkflowNodeKind.geminiPrompt ||
+          WorkflowNodeKind.generateImage ||
+          WorkflowNodeKind.generateVideo ||
           WorkflowNodeKind.mergeVideo ||
           WorkflowNodeKind.waitForAll ||
           WorkflowNodeKind.postFacebook ||

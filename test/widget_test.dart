@@ -576,6 +576,59 @@ void main() {
     expect(prompt.data.isCollapsed, isTrue);
   });
 
+  testWidgets('generated nodes ignore double click editing', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(home: Scaffold(body: WorkflowCanvasView())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(WorkflowCanvasView)),
+    );
+    final notifier = container.read(workflowCanvasProvider.notifier);
+    notifier.createWorkflow();
+
+    const nodeSpecs = [
+      (kind: WorkflowNodeKind.geminiPrompt, screenCenter: Offset(280, 280)),
+      (kind: WorkflowNodeKind.generateImage, screenCenter: Offset(700, 280)),
+      (kind: WorkflowNodeKind.generateVideo, screenCenter: Offset(1140, 280)),
+    ];
+    for (final (:kind, :screenCenter) in nodeSpecs) {
+      final state = container.read(workflowCanvasProvider);
+      notifier.addNodeAt(kind, state.screenToCanvas(screenCenter));
+    }
+    await tester.pumpAndSettle();
+
+    final stateBefore = container.read(workflowCanvasProvider);
+    final dataByKind = {
+      for (final node in stateBefore.nodes) node.kind: node.data,
+    };
+
+    for (final (:kind, screenCenter: _) in nodeSpecs) {
+      final state = container.read(workflowCanvasProvider);
+      final node = state.nodes.firstWhere((node) => node.kind == kind);
+      final tapPoint = state.canvasToScreen(node.rect.center);
+
+      await tester.tapAt(tapPoint);
+      await tester.pump(const Duration(milliseconds: 40));
+      await tester.tapAt(tapPoint);
+      await tester.pumpAndSettle();
+
+      final currentNode = container
+          .read(workflowCanvasProvider)
+          .nodeById(node.id)!;
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(currentNode.data, dataByKind[kind]);
+    }
+  });
+
   testWidgets('canvas paints edge nodes instead of building full node cards', (
     WidgetTester tester,
   ) async {
