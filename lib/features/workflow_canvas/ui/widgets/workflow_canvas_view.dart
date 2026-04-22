@@ -242,7 +242,10 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
     final keyboard = HardwareKeyboard.instance;
     final isModifierPressed =
         keyboard.isControlPressed || keyboard.isMetaPressed;
-    if (isModifierPressed && event.logicalKey == LogicalKeyboardKey.keyA) {
+    if (isModifierPressed && event.logicalKey == LogicalKeyboardKey.keyZ) {
+      notifier.undo();
+    } else if (isModifierPressed &&
+        event.logicalKey == LogicalKeyboardKey.keyA) {
       notifier.selectAll();
     } else if (event.logicalKey == LogicalKeyboardKey.delete) {
       notifier.deleteSelectedNodes();

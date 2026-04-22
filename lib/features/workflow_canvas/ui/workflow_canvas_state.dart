@@ -29,6 +29,7 @@ final class WorkflowCanvasState {
     this.isSpacePressed = false,
     this.isRunning = false,
     this.isSaving = false,
+    this.canUndo = false,
     this.hoveredNodeId,
     this.hoveredPortRef,
     this.connectionDragStart,
@@ -54,6 +55,7 @@ final class WorkflowCanvasState {
   final bool isSpacePressed;
   final bool isRunning;
   final bool isSaving;
+  final bool canUndo;
   final String? hoveredNodeId;
   final WorkflowPortRef? hoveredPortRef;
   final WorkflowPortRef? connectionDragStart;
@@ -381,6 +383,7 @@ final class WorkflowCanvasState {
     bool? isSpacePressed,
     bool? isRunning,
     bool? isSaving,
+    bool? canUndo,
     Object? hoveredNodeId = _unchanged,
     Object? hoveredPortRef = _unchanged,
     Object? connectionDragStart = _unchanged,
@@ -406,6 +409,7 @@ final class WorkflowCanvasState {
       isSpacePressed: isSpacePressed ?? this.isSpacePressed,
       isRunning: isRunning ?? this.isRunning,
       isSaving: isSaving ?? this.isSaving,
+      canUndo: canUndo ?? this.canUndo,
       hoveredNodeId: identical(hoveredNodeId, _unchanged)
           ? this.hoveredNodeId
           : hoveredNodeId as String?,

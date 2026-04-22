@@ -118,6 +118,46 @@ void main() {
     expect(state.selectedNodeIds, isEmpty);
   });
 
+  testWidgets('ctrl z restores the last deleted node', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1600, 900));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(const ProviderScope(child: MyApp()));
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MyApp)),
+    );
+    final notifier = container.read(workflowCanvasProvider.notifier);
+    final nodeId = container.read(workflowCanvasProvider).nodes.first.id;
+
+    notifier.selectNode(nodeId);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await tester.pump();
+
+    expect(
+      container
+          .read(workflowCanvasProvider)
+          .nodes
+          .any((node) => node.id == nodeId),
+      isFalse,
+    );
+    expect(container.read(workflowCanvasProvider).canUndo, isTrue);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+
+    final state = container.read(workflowCanvasProvider);
+    expect(state.nodes.any((node) => node.id == nodeId), isTrue);
+    expect(state.selectedNodeIds, contains(nodeId));
+    expect(state.canUndo, isFalse);
+  });
+
   test('zoomAt keeps the cursor over the same canvas point', () {
     final container = ProviderContainer();
     addTearDown(container.dispose);
@@ -889,6 +929,43 @@ void main() {
     final newWorkflowState = container.read(workflowCanvasProvider);
     expect(newWorkflowState.nodes, hasLength(1));
     expect(newWorkflowState.nodes.single.kind, WorkflowNodeKind.delay);
+  });
+
+  test('undo restores graph edits and groups node drags', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final notifier = container.read(workflowCanvasProvider.notifier);
+    notifier.createWorkflow();
+    expect(container.read(workflowCanvasProvider).canUndo, isFalse);
+
+    notifier.addNodeAt(WorkflowNodeKind.delay, const Offset(500, 500));
+    var state = container.read(workflowCanvasProvider);
+    expect(state.nodes, hasLength(1));
+    expect(state.canUndo, isTrue);
+
+    final nodeId = state.nodes.single.id;
+    final originalPosition = state.nodes.single.position;
+    notifier.beginNodeDrag();
+    notifier.moveSelectedNodes(const Offset(82, 0));
+    notifier.moveSelectedNodes(const Offset(82, 0));
+    notifier.endNodeDrag();
+
+    state = container.read(workflowCanvasProvider);
+    final movedPosition = state.nodes.single.position;
+    expect(movedPosition.dx, greaterThan(originalPosition.dx));
+    expect(state.canUndo, isTrue);
+
+    notifier.undo();
+    state = container.read(workflowCanvasProvider);
+    expect(state.nodes.single.id, nodeId);
+    expect(state.nodes.single.position, originalPosition);
+    expect(state.canUndo, isTrue);
+
+    notifier.undo();
+    state = container.read(workflowCanvasProvider);
+    expect(state.nodes, isEmpty);
+    expect(state.canUndo, isFalse);
   });
 
   test('workflows can be duplicated and deleted', () {

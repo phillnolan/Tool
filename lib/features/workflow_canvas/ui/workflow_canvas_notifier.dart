@@ -12,20 +12,27 @@ import 'workflow_canvas_state.dart';
 
 const Duration _autosaveDelay = Duration(milliseconds: 450);
 const Duration _nodeExecutionDelay = Duration(milliseconds: 90);
+const int _maxUndoEntriesPerWorkflow = 80;
 
 final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
   Offset? _selectionStartCanvas;
   Set<String> _selectionBaseNodeIds = const {};
+  final Map<String, List<_WorkflowUndoEntry>> _undoStacksByWorkflow = {};
   bool _didFitInitialViewport = false;
   bool _didLoadStorage = false;
   bool _isDisposed = false;
   Size? _lastViewportSize;
+  _WorkflowUndoEntry? _nodeDragUndoEntry;
+  bool _didMoveNodesDuringDrag = false;
   int _createdNodeSerial = 0;
   int _createdConnectionSerial = 0;
   Timer? _autosaveTimer;
 
   @override
   WorkflowCanvasState build() {
+    _undoStacksByWorkflow.clear();
+    _nodeDragUndoEntry = null;
+    _didMoveNodesDuringDrag = false;
     final repository = ref.watch(workflowCanvasRepositoryProvider);
     final workflows = repository.buildDefaultWorkflows();
     final activeWorkflow = workflows.first;
@@ -62,6 +69,9 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
         return;
       }
       final activeWorkflow = workflows.first;
+      _undoStacksByWorkflow.clear();
+      _nodeDragUndoEntry = null;
+      _didMoveNodesDuringDrag = false;
       state = state.copyWith(
         workflows: workflows,
         activeWorkflowId: activeWorkflow.id,
@@ -69,6 +79,7 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
         connections: activeWorkflow.graph.connections,
         selectedNodeIds: const {},
         nodeRunStatuses: const {},
+        canUndo: false,
         lastPersistenceMessage: 'Autosaved workflows loaded',
       );
       _syncSerialsFromState();
@@ -136,6 +147,7 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
       connections: workflow.graph.connections,
       selectedNodeIds: const {},
       nodeRunStatuses: const {},
+      canUndo: _canUndoWorkflow(id),
       lastPersistenceMessage: 'Created ${workflow.name}',
     );
     _scheduleAutosave();
@@ -166,6 +178,7 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
       connectionDragEnd: null,
       hoveredNodeId: null,
       hoveredPortRef: null,
+      canUndo: _canUndoWorkflow(workflow.id),
       lastPersistenceMessage: 'Duplicated ${sourceWorkflow.name}',
     );
     _syncSerialsFromState();
@@ -201,8 +214,10 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
         connectionDragEnd: null,
         hoveredNodeId: null,
         hoveredPortRef: null,
+        canUndo: false,
         lastPersistenceMessage: 'Deleted workflow',
       );
+      _undoStacksByWorkflow.remove(workflowId);
       _syncSerialsFromState();
       _scheduleAutosave();
       return;
@@ -240,9 +255,44 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
       connectionDragEnd: null,
       hoveredNodeId: null,
       hoveredPortRef: null,
+      canUndo: _canUndoWorkflow(activeWorkflow.id),
       lastPersistenceMessage: 'Deleted workflow',
     );
+    _undoStacksByWorkflow.remove(workflowId);
     _syncSerialsFromState();
+    _scheduleAutosave();
+  }
+
+  void undo() {
+    final workflowId = state.activeWorkflowId;
+    final undoStack = _undoStacksByWorkflow[workflowId];
+    if (undoStack == null || undoStack.isEmpty) {
+      return;
+    }
+
+    final entry = undoStack.removeLast();
+    final restoredNodes = _fitNodes(entry.nodes);
+    final restoredSelection = entry.selectedNodeIds
+        .where((nodeId) => restoredNodes.any((node) => node.id == nodeId))
+        .toSet();
+    final nextState = state.copyWith(
+      nodes: restoredNodes,
+      connections: entry.connections,
+      selectedNodeIds: Set.unmodifiable(restoredSelection),
+      interaction: WorkflowCanvasInteraction.idle,
+      selectionRect: null,
+      connectionDragStart: null,
+      connectionDragEnd: null,
+      hoveredNodeId: null,
+      hoveredPortRef: null,
+      nodeRunStatuses: const {},
+      canUndo: undoStack.isNotEmpty,
+      lastPersistenceMessage: 'Undo',
+    );
+
+    _nodeDragUndoEntry = null;
+    _didMoveNodesDuringDrag = false;
+    state = _withActiveWorkflowSnapshot(nextState);
     _scheduleAutosave();
   }
 
@@ -268,6 +318,7 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
       connectionDragStart: null,
       connectionDragEnd: null,
       hoveredPortRef: null,
+      canUndo: _canUndoWorkflow(workflow.id),
     );
   }
 
@@ -307,6 +358,7 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
         connections: workflow.graph.connections,
         selectedNodeIds: const {},
         nodeRunStatuses: const {},
+        canUndo: _canUndoWorkflow(workflow.id),
         lastPersistenceMessage: 'Imported ${workflow.name}',
       );
       _scheduleAutosave();
@@ -549,7 +601,7 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
     if (identical(nextNodes, state.nodes)) {
       state = nextState;
     } else {
-      _commitGraphState(nextState);
+      _commitGraphState(nextState, recordUndo: false);
     }
   }
 
@@ -559,7 +611,7 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
       return;
     }
 
-    _commitGraphState(state.copyWith(nodes: nextNodes));
+    _commitGraphState(state.copyWith(nodes: nextNodes), recordUndo: false);
   }
 
   void clearSelection() {
@@ -661,6 +713,8 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
   }
 
   void beginNodeDrag() {
+    _nodeDragUndoEntry ??= _undoEntryFromState(state);
+    _didMoveNodesDuringDrag = false;
     state = state.copyWith(
       interaction: WorkflowCanvasInteraction.draggingNodes,
       selectionRect: null,
@@ -733,7 +787,12 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
           node,
     ];
 
-    _commitGraphState(state.copyWith(nodes: movedNodes), autosaveNow: false);
+    _didMoveNodesDuringDrag = true;
+    _commitGraphState(
+      state.copyWith(nodes: movedNodes),
+      autosaveNow: false,
+      recordUndo: false,
+    );
     _scheduleAutosave();
   }
 
@@ -741,8 +800,15 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
     if (state.interaction != WorkflowCanvasInteraction.draggingNodes) {
       return;
     }
+    final undoEntry = _nodeDragUndoEntry;
+    if (_didMoveNodesDuringDrag && undoEntry != null) {
+      _pushUndoEntry(undoEntry);
+    }
+    _nodeDragUndoEntry = null;
+    _didMoveNodesDuringDrag = false;
     _commitGraphState(
       state.copyWith(interaction: WorkflowCanvasInteraction.idle),
+      recordUndo: false,
     );
   }
 
@@ -1333,11 +1399,43 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
   void _commitGraphState(
     WorkflowCanvasState nextState, {
     bool autosaveNow = true,
+    bool recordUndo = true,
   }) {
-    state = _withActiveWorkflowSnapshot(nextState);
+    if (recordUndo) {
+      _pushUndoEntry(_undoEntryFromState(state));
+    }
+    state = _withActiveWorkflowSnapshot(
+      nextState.copyWith(canUndo: _canUndoWorkflow(nextState.activeWorkflowId)),
+    );
     if (autosaveNow) {
       _scheduleAutosave();
     }
+  }
+
+  _WorkflowUndoEntry _undoEntryFromState(WorkflowCanvasState source) {
+    return _WorkflowUndoEntry(
+      nodes: List.unmodifiable(source.nodes),
+      connections: List.unmodifiable(source.connections),
+      selectedNodeIds: Set.unmodifiable(source.selectedNodeIds),
+    );
+  }
+
+  void _pushUndoEntry(_WorkflowUndoEntry entry) {
+    final undoStack = _undoStacksByWorkflow.putIfAbsent(
+      state.activeWorkflowId,
+      () => <_WorkflowUndoEntry>[],
+    );
+    undoStack.add(entry);
+    if (undoStack.length > _maxUndoEntriesPerWorkflow) {
+      undoStack.removeAt(0);
+    }
+    if (!state.canUndo) {
+      state = state.copyWith(canUndo: true);
+    }
+  }
+
+  bool _canUndoWorkflow(String workflowId) {
+    return _undoStacksByWorkflow[workflowId]?.isNotEmpty ?? false;
   }
 
   WorkflowCanvasState _withActiveWorkflowSnapshot(WorkflowCanvasState draft) {
@@ -1491,4 +1589,16 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
         first.direction == second.direction &&
         first.dataType == second.dataType;
   }
+}
+
+final class _WorkflowUndoEntry {
+  const _WorkflowUndoEntry({
+    required this.nodes,
+    required this.connections,
+    required this.selectedNodeIds,
+  });
+
+  final List<WorkflowNode> nodes;
+  final List<WorkflowConnection> connections;
+  final Set<String> selectedNodeIds;
 }

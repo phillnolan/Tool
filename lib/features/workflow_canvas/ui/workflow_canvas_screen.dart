@@ -73,6 +73,11 @@ class _WorkflowCanvasScreenState extends ConsumerState<WorkflowCanvasScreen> {
                             (state) => state.isSaving,
                           ),
                         ),
+                        canUndo: ref.watch(
+                          workflowCanvasProvider.select(
+                            (state) => state.canUndo,
+                          ),
+                        ),
                         statusMessage: ref.watch(
                           workflowCanvasProvider.select(
                             (state) => state.lastPersistenceMessage,
@@ -81,6 +86,8 @@ class _WorkflowCanvasScreenState extends ConsumerState<WorkflowCanvasScreen> {
                         onRun: () => ref
                             .read(workflowCanvasProvider.notifier)
                             .runActiveWorkflow(),
+                        onUndo: () =>
+                            ref.read(workflowCanvasProvider.notifier).undo(),
                       ),
                       const Expanded(child: WorkflowCanvasView()),
                     ],
@@ -278,7 +285,9 @@ class _BuilderToolbar extends StatelessWidget {
     required this.selectedCount,
     required this.isRunning,
     required this.isSaving,
+    required this.canUndo,
     required this.onRun,
+    required this.onUndo,
     this.statusMessage,
   });
 
@@ -287,7 +296,9 @@ class _BuilderToolbar extends StatelessWidget {
   final int selectedCount;
   final bool isRunning;
   final bool isSaving;
+  final bool canUndo;
   final VoidCallback onRun;
+  final VoidCallback onUndo;
   final String? statusMessage;
 
   @override
@@ -357,6 +368,16 @@ class _BuilderToolbar extends StatelessWidget {
                 ),
               ),
             ),
+          IconButton(
+            tooltip: 'Undo (Ctrl+Z)',
+            onPressed: canUndo ? onUndo : null,
+            icon: const Icon(Icons.undo_rounded),
+            iconSize: 19,
+            constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+            visualDensity: VisualDensity.compact,
+            color: SynthColors.mutedText,
+          ),
+          const SizedBox(width: 4),
           IconButton(
             tooltip: 'Layout',
             onPressed: () {},
