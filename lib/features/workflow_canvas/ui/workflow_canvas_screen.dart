@@ -6,6 +6,13 @@ import 'workflow_canvas_colors.dart';
 import 'workflow_canvas_provider.dart';
 import 'widgets/workflow_canvas_view.dart';
 
+const double _topBarHeight = 64;
+const double _builderToolbarHeight = 60;
+const double _workflowSidebarWidth = 256;
+const double _workflowPanelHeight = 264;
+const double _paletteTileWidth = 228;
+const double _paletteTileHeight = 46;
+
 class WorkflowCanvasScreen extends ConsumerStatefulWidget {
   const WorkflowCanvasScreen({super.key});
 
@@ -94,36 +101,36 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 72,
+      height: _topBarHeight,
       color: const Color(0xFF0E0D18),
-      padding: const EdgeInsets.symmetric(horizontal: 28),
+      padding: const EdgeInsets.symmetric(horizontal: 22),
       child: Row(
         children: [
-          const Icon(Icons.movie_filter_rounded, color: Colors.white, size: 28),
-          const SizedBox(width: 14),
+          const Icon(Icons.movie_filter_rounded, color: Colors.white, size: 24),
+          const SizedBox(width: 10),
           const Text(
             'Workflow AI Gia Re',
             style: TextStyle(
               color: Colors.white,
-              fontSize: 22,
+              fontSize: 20,
               fontWeight: FontWeight.w800,
               letterSpacing: 0,
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           const _VersionPill(),
-          const SizedBox(width: 28),
+          const SizedBox(width: 20),
           const _NavButton(
             icon: Icons.format_list_bulleted_rounded,
             label: 'Prompt',
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           const _NavButton(
             icon: Icons.hub_rounded,
             label: 'Builder',
             isActive: true,
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           const _NavButton(icon: Icons.storefront_rounded, label: 'Store'),
           const Spacer(),
           const _TopAction(
@@ -131,13 +138,16 @@ class _TopBar extends StatelessWidget {
             label: 'Main Page',
             isActive: true,
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           const _TopAction(icon: Icons.person_rounded, label: 'Phuc Nguyen'),
-          const SizedBox(width: 10),
+          const SizedBox(width: 6),
           IconButton(
             tooltip: 'Settings',
             onPressed: () {},
             icon: const Icon(Icons.settings_rounded),
+            iconSize: 19,
+            constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+            visualDensity: VisualDensity.compact,
             color: SynthColors.mutedText,
           ),
         ],
@@ -155,15 +165,15 @@ class _VersionPill extends StatelessWidget {
       decoration: BoxDecoration(
         color: SynthColors.elevated,
         border: Border.all(color: SynthColors.border.withValues(alpha: 0.45)),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(5),
       ),
       child: const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: EdgeInsets.symmetric(horizontal: 7, vertical: 3),
         child: Text(
           'v1.4.8',
           style: TextStyle(
             color: SynthColors.mutedText,
-            fontSize: 12,
+            fontSize: 11,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -193,24 +203,24 @@ class _NavButton extends StatelessWidget {
               ? SynthColors.purple.withValues(alpha: 0.85)
               : Colors.transparent,
         ),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(7),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
         child: Row(
           children: [
             Icon(
               icon,
-              size: 20,
+              size: 18,
               color: isActive ? Colors.white : SynthColors.mutedText,
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Text(
               label,
               style: TextStyle(
                 color: isActive ? Colors.white : SynthColors.mutedText,
                 fontWeight: FontWeight.w800,
-                fontSize: 15,
+                fontSize: 14,
                 letterSpacing: 0,
               ),
             ),
@@ -238,19 +248,19 @@ class _TopAction extends StatelessWidget {
       decoration: BoxDecoration(
         color: isActive ? SynthColors.elevated : Colors.transparent,
         border: Border.all(color: SynthColors.border.withValues(alpha: 0.35)),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(7),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Row(
           children: [
-            Icon(icon, color: Colors.white, size: 18),
-            const SizedBox(width: 8),
+            Icon(icon, color: Colors.white, size: 16),
+            const SizedBox(width: 7),
             Text(
               label,
               style: const TextStyle(
                 color: Colors.white,
-                fontSize: 14,
+                fontSize: 13,
                 fontWeight: FontWeight.w800,
               ),
             ),
@@ -283,18 +293,18 @@ class _BuilderToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 72,
+      height: _builderToolbarHeight,
       color: const Color(0xFF10101B),
-      padding: const EdgeInsets.symmetric(horizontal: 24),
+      padding: const EdgeInsets.symmetric(horizontal: 18),
       child: Row(
         children: [
           FilledButton.icon(
             style: FilledButton.styleFrom(
               backgroundColor: const Color(0xFF754FEF),
               foregroundColor: Colors.white,
-              fixedSize: const Size(190, 46),
+              fixedSize: const Size(168, 40),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(7),
               ),
             ),
             onPressed: isRunning ? null : onRun,
@@ -303,30 +313,30 @@ class _BuilderToolbar extends StatelessWidget {
             ),
             label: Text(
               isRunning ? 'Dang chay' : 'Chay Workflow',
-              style: const TextStyle(fontWeight: FontWeight.w800),
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
             ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 12),
           ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 220),
+            constraints: const BoxConstraints(maxWidth: 190),
             child: Text(
               workflowName,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 color: Colors.white,
-                fontSize: 16,
+                fontSize: 15,
                 fontWeight: FontWeight.w900,
               ),
             ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 12),
           _MetricPill(
             value: '$nodeCount',
             label: 'nodes',
             color: SynthColors.purple,
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           _MetricPill(
             value: '$selectedCount',
             label: 'selected',
@@ -335,14 +345,14 @@ class _BuilderToolbar extends StatelessWidget {
           const Spacer(),
           if (statusMessage case final message?)
             Padding(
-              padding: const EdgeInsets.only(right: 10),
+              padding: const EdgeInsets.only(right: 8),
               child: Text(
                 isSaving ? 'Autosaving...' : message,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: isSaving ? SynthColors.yellow : SynthColors.mutedText,
-                  fontSize: 12,
+                  fontSize: 11,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -351,6 +361,9 @@ class _BuilderToolbar extends StatelessWidget {
             tooltip: 'Layout',
             onPressed: () {},
             icon: const Icon(Icons.view_quilt_rounded),
+            iconSize: 19,
+            constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+            visualDensity: VisualDensity.compact,
             color: SynthColors.mutedText,
           ),
         ],
@@ -376,26 +389,26 @@ class _MetricPill extends StatelessWidget {
       decoration: BoxDecoration(
         color: SynthColors.appChrome,
         border: Border.all(color: SynthColors.border.withValues(alpha: 0.35)),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(7),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         child: Row(
           children: [
             Text(
               value,
               style: TextStyle(
                 color: color,
-                fontSize: 18,
+                fontSize: 16,
                 fontWeight: FontWeight.w900,
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             Text(
               label,
               style: const TextStyle(
                 color: SynthColors.mutedText,
-                fontSize: 12,
+                fontSize: 11,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -413,14 +426,14 @@ class _WorkflowSidebar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(workflowCanvasProvider);
     return Container(
-      width: 280,
+      width: _workflowSidebarWidth,
       color: SynthColors.sidebar,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 18, 16, 20),
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
               children: const [
                 _SidebarSectionTitle('NODES'),
                 _SidebarSectionTitle('INPUT'),
@@ -432,7 +445,7 @@ class _WorkflowSidebar extends ConsumerWidget {
                   kind: WorkflowNodeKind.uploadMedia,
                   label: 'Upload Media',
                 ),
-                SizedBox(height: 16),
+                SizedBox(height: 12),
                 _SidebarSectionTitle('GENERATE'),
                 _PaletteTile(
                   kind: WorkflowNodeKind.geminiPrompt,
@@ -450,20 +463,20 @@ class _WorkflowSidebar extends ConsumerWidget {
                   kind: WorkflowNodeKind.mergeVideo,
                   label: 'Ghep Video (Merge)',
                 ),
-                SizedBox(height: 16),
+                SizedBox(height: 12),
                 _SidebarSectionTitle('FLOW'),
                 _PaletteTile(kind: WorkflowNodeKind.delay, label: 'Delay'),
                 _PaletteTile(
                   kind: WorkflowNodeKind.waitForAll,
                   label: 'Wait For All',
                 ),
-                SizedBox(height: 16),
+                SizedBox(height: 12),
                 _SidebarSectionTitle('OUTPUT'),
                 _PaletteTile(
                   kind: WorkflowNodeKind.download,
                   label: 'Download',
                 ),
-                SizedBox(height: 16),
+                SizedBox(height: 12),
                 _SidebarSectionTitle('CONG CU'),
                 _PaletteTile(kind: WorkflowNodeKind.frame, label: 'Khung Nhom'),
               ],
@@ -471,9 +484,9 @@ class _WorkflowSidebar extends ConsumerWidget {
           ),
           const Divider(height: 1, color: Color(0x33495495)),
           SizedBox(
-            height: 300,
+            height: _workflowPanelHeight,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -503,13 +516,13 @@ class _WorkflowSidebar extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 4),
                   Expanded(
                     child: ListView.separated(
                       padding: EdgeInsets.zero,
                       itemCount: state.workflows.length,
                       separatorBuilder: (context, index) =>
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 6),
                       itemBuilder: (context, index) {
                         final workflow = state.workflows[index];
                         return _WorkflowRow(
@@ -588,14 +601,14 @@ class _SidebarSectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10, top: 4),
+      padding: const EdgeInsets.only(bottom: 8, top: 3),
       child: Text(
         label,
         style: const TextStyle(
           color: Color(0xFF70779B),
-          fontSize: 13,
+          fontSize: 11,
           fontWeight: FontWeight.w900,
-          letterSpacing: 3,
+          letterSpacing: 2.4,
         ),
       ),
     );
@@ -617,8 +630,8 @@ class _PaletteTile extends ConsumerWidget {
       feedback: Material(
         color: Colors.transparent,
         child: SizedBox(
-          width: 248,
-          height: 52,
+          width: _paletteTileWidth,
+          height: _paletteTileHeight,
           child: _PaletteTileVisual(
             label: label,
             palette: palette,
@@ -656,28 +669,28 @@ class _PaletteTileVisual extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tile = Container(
-      height: 52,
+      height: _paletteTileHeight,
       decoration: BoxDecoration(
         color: SynthColors.elevated.withValues(alpha: isDragging ? 0.92 : 0.52),
         border: Border.all(color: SynthColors.border.withValues(alpha: 0.38)),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(7),
       ),
       child: Row(
         children: [
           Container(
-            width: 4,
+            width: 3,
             height: double.infinity,
             decoration: BoxDecoration(
               color: palette.stroke,
               borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(8),
-                bottomLeft: Radius.circular(8),
+                topLeft: Radius.circular(7),
+                bottomLeft: Radius.circular(7),
               ),
             ),
           ),
-          const SizedBox(width: 14),
-          Icon(palette.icon, color: palette.stroke, size: 20),
           const SizedBox(width: 12),
+          Icon(palette.icon, color: palette.stroke, size: 18),
+          const SizedBox(width: 10),
           Expanded(
             child: Text(
               label,
@@ -685,13 +698,13 @@ class _PaletteTileVisual extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 color: SynthColors.softText,
-                fontSize: 15,
+                fontSize: 14,
                 fontWeight: FontWeight.w800,
                 letterSpacing: 0,
               ),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
         ],
       ),
     );
@@ -699,7 +712,7 @@ class _PaletteTileVisual extends StatelessWidget {
     if (isDragging) {
       return tile;
     }
-    return Padding(padding: const EdgeInsets.only(bottom: 8), child: tile);
+    return Padding(padding: const EdgeInsets.only(bottom: 7), child: tile);
   }
 }
 
@@ -718,8 +731,10 @@ class _SidebarIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return IconButton(
       tooltip: tooltip,
+      constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+      padding: EdgeInsets.zero,
       visualDensity: VisualDensity.compact,
-      iconSize: 18,
+      iconSize: 17,
       color: SynthColors.mutedText,
       onPressed: onPressed,
       icon: Icon(icon),
@@ -756,13 +771,13 @@ class _WorkflowRow extends StatelessWidget {
               ? SynthColors.purple
               : SynthColors.border.withValues(alpha: 0.35),
         ),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(7),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
+          padding: const EdgeInsets.fromLTRB(12, 7, 4, 7),
           child: Row(
             children: [
               Expanded(
@@ -772,7 +787,7 @@ class _WorkflowRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 14,
+                    fontSize: 13,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -782,7 +797,7 @@ class _WorkflowRow extends StatelessWidget {
                 count,
                 style: const TextStyle(
                   color: SynthColors.mutedText,
-                  fontSize: 12,
+                  fontSize: 11,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -824,10 +839,10 @@ class _WorkflowRowIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return IconButton(
       tooltip: tooltip,
-      constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+      constraints: const BoxConstraints.tightFor(width: 24, height: 24),
       padding: EdgeInsets.zero,
       visualDensity: VisualDensity.compact,
-      iconSize: 15,
+      iconSize: 14,
       color: SynthColors.mutedText,
       onPressed: onPressed,
       icon: Icon(icon),

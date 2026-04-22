@@ -31,6 +31,10 @@ void main() {
       findsOneWidget,
     );
     expect(find.byType(ListView), findsNWidgets(2));
+
+    final canvasTopLeft = tester.getTopLeft(find.byType(WorkflowCanvasView));
+    expect(canvasTopLeft.dx, closeTo(256, 0.1));
+    expect(canvasTopLeft.dy, closeTo(124, 0.1));
   });
 
   testWidgets('delay integer dialog saves without lifecycle assertions', (
