@@ -66,10 +66,12 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
           visibleNodes: visibleNodes,
         );
         final isLodMode = state.scale < workflowDetailScaleThreshold;
-        final paintedNodes = isLodMode ? visibleNodes : const <WorkflowNode>[];
-        final fullDetailNodes = isLodMode
-            ? const <WorkflowNode>[]
-            : visibleNodes;
+        final (:paintedNodes, :fullDetailNodes) = _nodeLayersFor(
+          state,
+          visibleNodes,
+          visibleWorldRect,
+          isLodMode: isLodMode,
+        );
         final lodNodeIds = {for (final node in paintedNodes) node.id};
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) {
@@ -136,9 +138,7 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
                           ),
                         ),
                         if (fullDetailNodes.isNotEmpty)
-                          Positioned.fill(
-                            child: _cachedNodeLayer(state, fullDetailNodes),
-                          ),
+                          _cachedNodeLayer(state, fullDetailNodes),
                         if (state.selectionRect case final selectionRect?)
                           Positioned.fromRect(
                             rect: _normalizeRect(selectionRect),
@@ -660,51 +660,57 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
   }
 
   Widget _cachedNodeLayer(WorkflowCanvasState state, List<WorkflowNode> nodes) {
+    final worldBounds = _nodeLayerBounds(nodes);
+    final layerOrigin = worldBounds.topLeft;
     final nextSignature = [
-      for (final node in nodes) _NodeWidgetSignature.from(state, node),
+      for (final node in nodes)
+        _NodeWidgetSignature.from(state, node, layerOrigin),
     ];
-    if (_listEquals(_nodeLayerSignature, nextSignature)) {
-      return _nodeLayerChild;
-    }
+    if (!_listEquals(_nodeLayerSignature, nextSignature)) {
+      final activeNodeIds = <String>{};
+      final nodeWidgets = <Widget>[];
+      for (var index = 0; index < nodes.length; index++) {
+        final node = nodes[index];
+        final signature = nextSignature[index];
+        activeNodeIds.add(node.id);
 
-    final activeNodeIds = <String>{};
-    final nodeWidgets = <Widget>[];
-    for (var index = 0; index < nodes.length; index++) {
-      final node = nodes[index];
-      final signature = nextSignature[index];
-      activeNodeIds.add(node.id);
-
-      final cachedWidget = _nodeWidgetCache[node.id];
-      if (cachedWidget == null || cachedWidget.signature != signature) {
-        _nodeWidgetCache[node.id] = _CachedNodeWidget(
-          signature: signature,
-          widget: _WorldNodeOverlay(
-            key: ValueKey('node-overlay-${node.id}'),
-            node: node,
-            isSelected: signature.isSelected,
-            isHovered: signature.isHovered,
-            runStatus: signature.runStatus,
-            hoveredPortRef: signature.hoveredPortRef,
-            connectionStart: signature.connectionStart,
-            compatiblePortIds: signature.compatiblePortIds,
-            screenPosition: signature.screenPosition,
-            scale: signature.scale,
-            onOptionSelected: _handleNodeOptionSelected,
-            onToggleCollapsed: _handleToggleNodeCollapsed,
-          ),
-        );
+        final cachedWidget = _nodeWidgetCache[node.id];
+        if (cachedWidget == null || cachedWidget.signature != signature) {
+          _nodeWidgetCache[node.id] = _CachedNodeWidget(
+            signature: signature,
+            widget: _WorldNodeOverlay(
+              key: ValueKey('node-overlay-${node.id}'),
+              node: node,
+              isSelected: signature.isSelected,
+              isHovered: signature.isHovered,
+              runStatus: signature.runStatus,
+              hoveredPortRef: signature.hoveredPortRef,
+              connectionStart: signature.connectionStart,
+              compatiblePortIds: signature.compatiblePortIds,
+              relativePosition: signature.relativePosition,
+              onOptionSelected: _handleNodeOptionSelected,
+              onToggleCollapsed: _handleToggleNodeCollapsed,
+            ),
+          );
+        }
+        nodeWidgets.add(_nodeWidgetCache[node.id]!.widget);
       }
-      nodeWidgets.add(_nodeWidgetCache[node.id]!.widget);
+
+      _nodeWidgetCache.removeWhere(
+        (nodeId, _) => !activeNodeIds.contains(nodeId),
+      );
+      _nodeLayerSignature = List.unmodifiable(nextSignature);
+      _nodeLayerChild = RepaintBoundary(
+        child: Stack(clipBehavior: Clip.none, children: nodeWidgets),
+      );
     }
 
-    _nodeWidgetCache.removeWhere(
-      (nodeId, _) => !activeNodeIds.contains(nodeId),
+    return _ScaledWorldNodeLayer(
+      worldBounds: worldBounds,
+      viewportOffset: state.viewportOffset,
+      scale: state.scale,
+      child: _nodeLayerChild,
     );
-    _nodeLayerSignature = List.unmodifiable(nextSignature);
-    _nodeLayerChild = RepaintBoundary(
-      child: Stack(clipBehavior: Clip.none, children: nodeWidgets),
-    );
-    return _nodeLayerChild;
   }
 
   bool _listEquals<T>(List<T> first, List<T> second) {
@@ -758,6 +764,37 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
   }
 }
 
+({List<WorkflowNode> paintedNodes, List<WorkflowNode> fullDetailNodes})
+_nodeLayersFor(
+  WorkflowCanvasState state,
+  List<WorkflowNode> visibleNodes,
+  Rect visibleWorldRect, {
+  required bool isLodMode,
+}) {
+  if (isLodMode) {
+    return (paintedNodes: visibleNodes, fullDetailNodes: const []);
+  }
+
+  final paintedNodes = <WorkflowNode>[];
+  final fullDetailNodes = <WorkflowNode>[];
+  for (final node in visibleNodes) {
+    if (state.isNodeFullyVisible(node, visibleWorldRect)) {
+      fullDetailNodes.add(node);
+    } else {
+      paintedNodes.add(node);
+    }
+  }
+  return (paintedNodes: paintedNodes, fullDetailNodes: fullDetailNodes);
+}
+
+Rect _nodeLayerBounds(List<WorkflowNode> nodes) {
+  var bounds = nodes.first.rect;
+  for (final node in nodes.skip(1)) {
+    bounds = bounds.expandToInclude(node.rect);
+  }
+  return bounds;
+}
+
 final class _CachedNodeWidget {
   const _CachedNodeWidget({required this.signature, required this.widget});
 
@@ -774,13 +811,13 @@ final class _NodeWidgetSignature {
     required this.hoveredPortRef,
     required this.connectionStart,
     required this.compatiblePortIds,
-    required this.screenPosition,
-    required this.scale,
+    required this.relativePosition,
   });
 
   factory _NodeWidgetSignature.from(
     WorkflowCanvasState state,
     WorkflowNode node,
+    Offset layerOrigin,
   ) {
     return _NodeWidgetSignature(
       node: node,
@@ -794,8 +831,7 @@ final class _NodeWidgetSignature {
         node,
       ),
       compatiblePortIds: _compatiblePortIds(state, node),
-      screenPosition: state.canvasToScreen(node.position),
-      scale: state.scale,
+      relativePosition: node.position - layerOrigin,
     );
   }
 
@@ -806,8 +842,7 @@ final class _NodeWidgetSignature {
   final WorkflowPortRef? hoveredPortRef;
   final WorkflowPortRef? connectionStart;
   final Set<String> compatiblePortIds;
-  final Offset screenPosition;
-  final double scale;
+  final Offset relativePosition;
 
   @override
   bool operator ==(Object other) {
@@ -819,8 +854,7 @@ final class _NodeWidgetSignature {
         _samePortRef(other.hoveredPortRef, hoveredPortRef) &&
         _samePortRef(other.connectionStart, connectionStart) &&
         _setEquals(other.compatiblePortIds, compatiblePortIds) &&
-        other.screenPosition == screenPosition &&
-        other.scale == scale;
+        other.relativePosition == relativePosition;
   }
 
   @override
@@ -832,9 +866,44 @@ final class _NodeWidgetSignature {
     _portRefHash(hoveredPortRef),
     _portRefHash(connectionStart),
     Object.hashAllUnordered(compatiblePortIds),
-    screenPosition,
-    scale,
+    relativePosition,
   );
+}
+
+class _ScaledWorldNodeLayer extends StatelessWidget {
+  const _ScaledWorldNodeLayer({
+    required this.worldBounds,
+    required this.viewportOffset,
+    required this.scale,
+    required this.child,
+  });
+
+  final Rect worldBounds;
+  final Offset viewportOffset;
+  final double scale;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final screenTopLeft = viewportOffset + worldBounds.topLeft * scale;
+    return Positioned(
+      left: screenTopLeft.dx,
+      top: screenTopLeft.dy,
+      width: worldBounds.width * scale,
+      height: worldBounds.height * scale,
+      child: RepaintBoundary(
+        child: FittedBox(
+          fit: BoxFit.fill,
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: worldBounds.width,
+            height: worldBounds.height,
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _WorldNodeOverlay extends StatelessWidget {
@@ -847,8 +916,7 @@ class _WorldNodeOverlay extends StatelessWidget {
     this.hoveredPortRef,
     this.connectionStart,
     required this.compatiblePortIds,
-    required this.screenPosition,
-    required this.scale,
+    required this.relativePosition,
     this.onOptionSelected,
     this.onToggleCollapsed,
   });
@@ -860,39 +928,28 @@ class _WorldNodeOverlay extends StatelessWidget {
   final WorkflowPortRef? hoveredPortRef;
   final WorkflowPortRef? connectionStart;
   final Set<String> compatiblePortIds;
-  final Offset screenPosition;
-  final double scale;
+  final Offset relativePosition;
   final WorkflowNodeOptionSelected? onOptionSelected;
   final WorkflowNodeAction? onToggleCollapsed;
 
   @override
   Widget build(BuildContext context) {
-    final scaledWidth = node.size.width * scale;
-    final scaledHeight = node.size.height * scale;
     return Positioned(
-      left: screenPosition.dx,
-      top: screenPosition.dy,
-      width: scaledWidth,
-      height: scaledHeight,
+      left: relativePosition.dx,
+      top: relativePosition.dy,
+      width: node.size.width,
+      height: node.size.height,
       child: RepaintBoundary(
-        child: FittedBox(
-          fit: BoxFit.fill,
-          alignment: Alignment.topLeft,
-          child: SizedBox(
-            width: node.size.width,
-            height: node.size.height,
-            child: WorkflowNodeCard(
-              node: node,
-              isSelected: isSelected,
-              isHovered: isHovered,
-              runStatus: runStatus,
-              hoveredPortRef: hoveredPortRef,
-              connectionStart: connectionStart,
-              compatiblePortIds: compatiblePortIds,
-              onOptionSelected: onOptionSelected,
-              onToggleCollapsed: onToggleCollapsed,
-            ),
-          ),
+        child: WorkflowNodeCard(
+          node: node,
+          isSelected: isSelected,
+          isHovered: isHovered,
+          runStatus: runStatus,
+          hoveredPortRef: hoveredPortRef,
+          connectionStart: connectionStart,
+          compatiblePortIds: compatiblePortIds,
+          onOptionSelected: onOptionSelected,
+          onToggleCollapsed: onToggleCollapsed,
         ),
       ),
     );

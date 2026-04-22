@@ -420,6 +420,40 @@ void main() {
     expect(prompt.data.isCollapsed, isTrue);
   });
 
+  testWidgets('canvas paints edge nodes instead of building full node cards', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(home: Scaffold(body: WorkflowCanvasView())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(WorkflowCanvasView)),
+    );
+    final notifier = container.read(workflowCanvasProvider.notifier);
+    notifier.createWorkflow();
+
+    var state = container.read(workflowCanvasProvider);
+    notifier.addNodeAt(
+      WorkflowNodeKind.prompt,
+      state.screenToCanvas(const Offset(360, 260)),
+    );
+    state = container.read(workflowCanvasProvider);
+    notifier.addNodeAt(
+      WorkflowNodeKind.generateImage,
+      state.screenToCanvas(const Offset(1180, 420)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(WorkflowNodeCard), findsOneWidget);
+  });
+
   test('addNode creates and selects a new workflow node', () {
     final container = ProviderContainer();
     addTearDown(container.dispose);
