@@ -349,6 +349,13 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
         return;
       }
 
+      if (!additive && wasSelected) {
+        notifier.bringNodeToFront(node.id);
+        _dragMode = _CanvasDragMode.nodes;
+        notifier.beginNodeDrag();
+        return;
+      }
+
       notifier.selectNode(node.id, additive: additive, toggle: additive);
       if (additive && wasSelected) {
         _dragMode = _CanvasDragMode.none;

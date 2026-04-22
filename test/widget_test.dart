@@ -508,6 +508,164 @@ void main() {
     expect(find.byType(WorkflowNodeCard), findsNothing);
   });
 
+  testWidgets('dragging shift-click selected nodes moves the whole selection', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(home: Scaffold(body: WorkflowCanvasView())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(WorkflowCanvasView)),
+    );
+    final notifier = container.read(workflowCanvasProvider.notifier);
+    notifier.createWorkflow();
+
+    var state = container.read(workflowCanvasProvider);
+    notifier.addNodeAt(
+      WorkflowNodeKind.prompt,
+      state.screenToCanvas(const Offset(360, 260)),
+    );
+    state = container.read(workflowCanvasProvider);
+    notifier.addNodeAt(
+      WorkflowNodeKind.generateImage,
+      state.screenToCanvas(const Offset(760, 260)),
+    );
+    await tester.pumpAndSettle();
+
+    state = container.read(workflowCanvasProvider);
+    final promptId = state.nodes
+        .firstWhere((node) => node.kind == WorkflowNodeKind.prompt)
+        .id;
+    final imageId = state.nodes
+        .firstWhere((node) => node.kind == WorkflowNodeKind.generateImage)
+        .id;
+
+    await tester.tapAt(
+      state.canvasToScreen(state.nodeById(promptId)!.rect.center),
+    );
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    state = container.read(workflowCanvasProvider);
+    await tester.tapAt(
+      state.canvasToScreen(state.nodeById(imageId)!.rect.center),
+    );
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+
+    state = container.read(workflowCanvasProvider);
+    expect(state.selectedNodeIds, containsAll([promptId, imageId]));
+
+    final beforePrompt = state.nodeById(promptId)!;
+    final beforeImage = state.nodeById(imageId)!;
+    const screenDelta = Offset(54, 32);
+    final canvasDelta = screenDelta / state.scale;
+    await tester.dragFrom(
+      state.canvasToScreen(beforePrompt.rect.center),
+      screenDelta,
+    );
+    await tester.pumpAndSettle();
+
+    final after = container.read(workflowCanvasProvider);
+    expect(
+      after.nodeById(promptId)!.position.dx,
+      closeTo(beforePrompt.position.dx + canvasDelta.dx, 0.001),
+    );
+    expect(
+      after.nodeById(promptId)!.position.dy,
+      closeTo(beforePrompt.position.dy + canvasDelta.dy, 0.001),
+    );
+    expect(
+      after.nodeById(imageId)!.position.dx,
+      closeTo(beforeImage.position.dx + canvasDelta.dx, 0.001),
+    );
+    expect(
+      after.nodeById(imageId)!.position.dy,
+      closeTo(beforeImage.position.dy + canvasDelta.dy, 0.001),
+    );
+    expect(after.selectedNodeIds, containsAll([promptId, imageId]));
+  });
+
+  testWidgets('dragging marquee-selected nodes moves the whole selection', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(home: Scaffold(body: WorkflowCanvasView())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(WorkflowCanvasView)),
+    );
+    final notifier = container.read(workflowCanvasProvider.notifier);
+    notifier.createWorkflow();
+
+    var state = container.read(workflowCanvasProvider);
+    notifier.addNodeAt(
+      WorkflowNodeKind.prompt,
+      state.screenToCanvas(const Offset(360, 260)),
+    );
+    state = container.read(workflowCanvasProvider);
+    notifier.addNodeAt(
+      WorkflowNodeKind.generateImage,
+      state.screenToCanvas(const Offset(760, 260)),
+    );
+    await tester.pumpAndSettle();
+
+    state = container.read(workflowCanvasProvider);
+    final promptId = state.nodes
+        .firstWhere((node) => node.kind == WorkflowNodeKind.prompt)
+        .id;
+    final imageId = state.nodes
+        .firstWhere((node) => node.kind == WorkflowNodeKind.generateImage)
+        .id;
+
+    await tester.dragFrom(const Offset(140, 120), const Offset(820, 360));
+    await tester.pumpAndSettle();
+
+    state = container.read(workflowCanvasProvider);
+    expect(state.selectedNodeIds, containsAll([promptId, imageId]));
+
+    final beforePrompt = state.nodeById(promptId)!;
+    final beforeImage = state.nodeById(imageId)!;
+    const screenDelta = Offset(48, 36);
+    final canvasDelta = screenDelta / state.scale;
+    await tester.dragFrom(
+      state.canvasToScreen(beforeImage.rect.center),
+      screenDelta,
+    );
+    await tester.pumpAndSettle();
+
+    final after = container.read(workflowCanvasProvider);
+    expect(
+      after.nodeById(promptId)!.position.dx,
+      closeTo(beforePrompt.position.dx + canvasDelta.dx, 0.001),
+    );
+    expect(
+      after.nodeById(promptId)!.position.dy,
+      closeTo(beforePrompt.position.dy + canvasDelta.dy, 0.001),
+    );
+    expect(
+      after.nodeById(imageId)!.position.dx,
+      closeTo(beforeImage.position.dx + canvasDelta.dx, 0.001),
+    );
+    expect(
+      after.nodeById(imageId)!.position.dy,
+      closeTo(beforeImage.position.dy + canvasDelta.dy, 0.001),
+    );
+  });
+
   test('selectNode moves the active node to the top of z order', () {
     final container = ProviderContainer();
     addTearDown(container.dispose);
