@@ -540,10 +540,26 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
       nextSelection.add(nodeId);
     }
 
-    state = state.copyWith(
+    final nextNodes = _nodesWithNodeOnTop(state.nodes, nodeId);
+    final nextState = state.copyWith(
+      nodes: nextNodes,
       selectedNodeIds: Set.unmodifiable(nextSelection),
       selectionRect: null,
     );
+    if (identical(nextNodes, state.nodes)) {
+      state = nextState;
+    } else {
+      _commitGraphState(nextState);
+    }
+  }
+
+  void bringNodeToFront(String nodeId) {
+    final nextNodes = _nodesWithNodeOnTop(state.nodes, nodeId);
+    if (identical(nextNodes, state.nodes)) {
+      return;
+    }
+
+    _commitGraphState(state.copyWith(nodes: nextNodes));
   }
 
   void clearSelection() {
@@ -928,6 +944,23 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
         nodeRunStatuses: const {},
       ),
     );
+  }
+
+  List<WorkflowNode> _nodesWithNodeOnTop(
+    List<WorkflowNode> nodes,
+    String nodeId,
+  ) {
+    final index = nodes.indexWhere((node) => node.id == nodeId);
+    if (index < 0 || index == nodes.length - 1) {
+      return nodes;
+    }
+
+    final activeNode = nodes[index];
+    return [
+      for (var nodeIndex = 0; nodeIndex < nodes.length; nodeIndex++)
+        if (nodeIndex != index) nodes[nodeIndex],
+      activeNode,
+    ];
   }
 
   WorkflowNode _nodeWithData(WorkflowNode node, WorkflowNodeData data) {

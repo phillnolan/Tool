@@ -26,10 +26,7 @@ void main() {
     expect(find.text('Builder'), findsOneWidget);
     expect(find.text('Chay Workflow'), findsOneWidget);
     expect(find.text('Generate Image'), findsWidgets);
-    expect(
-      find.text('A compact product film with neon light,'),
-      findsOneWidget,
-    );
+    expect(find.byType(WorkflowCanvasView), findsOneWidget);
     expect(find.byType(ListView), findsNWidgets(2));
 
     final canvasTopLeft = tester.getTopLeft(find.byType(WorkflowCanvasView));
@@ -452,6 +449,56 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(WorkflowNodeCard), findsOneWidget);
+  });
+
+  testWidgets('canvas paints covered lower nodes in lightweight mode', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(home: Scaffold(body: WorkflowCanvasView())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(WorkflowCanvasView)),
+    );
+    final notifier = container.read(workflowCanvasProvider.notifier);
+    notifier.createWorkflow();
+
+    final state = container.read(workflowCanvasProvider);
+    final overlappingCenter = state.screenToCanvas(const Offset(440, 340));
+    notifier
+      ..addNodeAt(WorkflowNodeKind.prompt, overlappingCenter)
+      ..addNodeAt(WorkflowNodeKind.generateImage, overlappingCenter);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(WorkflowNodeCard), findsOneWidget);
+  });
+
+  test('selectNode moves the active node to the top of z order', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final notifier = container.read(workflowCanvasProvider.notifier);
+    notifier.createWorkflow();
+    notifier.addNodeAt(WorkflowNodeKind.prompt, const Offset(320, 260));
+    final promptId = container.read(workflowCanvasProvider).nodes.single.id;
+    notifier.addNodeAt(WorkflowNodeKind.generateImage, const Offset(320, 260));
+
+    var state = container.read(workflowCanvasProvider);
+    expect(state.nodes.last.kind, WorkflowNodeKind.generateImage);
+
+    notifier.selectNode(promptId);
+    state = container.read(workflowCanvasProvider);
+    final prompt = state.nodeById(promptId)!;
+
+    expect(state.nodes.last.id, promptId);
+    expect(state.nodeAtCanvasPosition(prompt.rect.center)?.id, promptId);
   });
 
   test('addNode creates and selects a new workflow node', () {

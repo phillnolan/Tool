@@ -76,12 +76,14 @@ class WorkflowScenePainter extends CustomPainter {
     required this.visibleNodes,
     required this.visibleConnections,
     this.lodNodeIds = const {},
+    this.effectNodeIds = const {},
   });
 
   final WorkflowCanvasState state;
   final List<WorkflowNode> visibleNodes;
   final List<WorkflowConnection> visibleConnections;
   final Set<String> lodNodeIds;
+  final Set<String> effectNodeIds;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -90,7 +92,12 @@ class WorkflowScenePainter extends CustomPainter {
     }
 
     for (final node in visibleNodes) {
-      _paintNode(canvas, node, forceLod: lodNodeIds.contains(node.id));
+      _paintNode(
+        canvas,
+        node,
+        forceLod: lodNodeIds.contains(node.id),
+        showEffect: effectNodeIds.contains(node.id),
+      );
     }
 
     _paintConnectionDraft(canvas);
@@ -143,7 +150,12 @@ class WorkflowScenePainter extends CustomPainter {
     canvas.drawPath(path, linePaint);
   }
 
-  void _paintNode(Canvas canvas, WorkflowNode node, {required bool forceLod}) {
+  void _paintNode(
+    Canvas canvas,
+    WorkflowNode node, {
+    required bool forceLod,
+    required bool showEffect,
+  }) {
     final palette = workflowNodePalette(node.kind);
     final topLeft = state.canvasToScreen(node.position);
     final size = Size(
@@ -157,6 +169,18 @@ class WorkflowScenePainter extends CustomPainter {
 
     final isSelected = state.selectedNodeIds.contains(node.id);
     final isHovered = state.hoveredNodeId == node.id;
+    if (showEffect && state.scale >= workflowDetailScaleThreshold) {
+      _paintOccludedNode(
+        canvas,
+        node,
+        palette,
+        rect,
+        isSelected: isSelected,
+        isHovered: isHovered,
+      );
+      return;
+    }
+
     final showDetails =
         !forceLod && state.scale >= workflowDetailScaleThreshold;
     final rrect = RRect.fromRectAndRadius(
@@ -218,6 +242,61 @@ class WorkflowScenePainter extends CustomPainter {
     _paintNodeHeader(canvas, node, palette, rect);
     _paintPorts(canvas, node, showLabels: true);
     _paintNodeBody(canvas, node, palette, rect);
+  }
+
+  void _paintOccludedNode(
+    Canvas canvas,
+    WorkflowNode node,
+    WorkflowNodePalette palette,
+    Rect rect, {
+    required bool isSelected,
+    required bool isHovered,
+  }) {
+    if (rect.width < 72 || rect.height < 42) {
+      return;
+    }
+
+    final radius = Radius.circular(workflowNodeCornerRadius * state.scale);
+    final rrect = RRect.fromRectAndRadius(rect, radius);
+    if (isSelected || isHovered) {
+      canvas.drawRRect(
+        rrect.inflate(isSelected ? 3 : 1.5),
+        Paint()
+          ..color = palette.stroke.withValues(alpha: isSelected ? 0.16 : 0.08)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+      );
+    }
+
+    canvas.drawRRect(
+      rrect,
+      Paint()..color = const Color(0xFF1C1A30).withValues(alpha: 0.34),
+    );
+
+    final headerHeight = math.max(5.0, workflowNodeHeaderHeight * state.scale);
+    final headerRect = Rect.fromLTWH(
+      rect.left,
+      rect.top,
+      rect.width,
+      math.min(headerHeight, rect.height),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndCorners(headerRect, topLeft: radius, topRight: radius),
+      Paint()..color = palette.header.withValues(alpha: 0.9),
+    );
+
+    canvas.drawRRect(
+      rrect,
+      Paint()
+        ..color = (isSelected
+            ? palette.stroke
+            : SynthColors.border.withValues(alpha: 0.54))
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = isSelected ? math.max(1.6, 2 * state.scale) : 1,
+    );
+
+    _paintNodeHeader(canvas, node, palette, rect);
+    _paintRunStatus(canvas, node, rect, showDetails: true);
+    _paintPorts(canvas, node, showLabels: false);
   }
 
   void _paintNodeHeader(
@@ -545,7 +624,8 @@ class WorkflowScenePainter extends CustomPainter {
     return oldDelegate.state != state ||
         oldDelegate.visibleNodes != visibleNodes ||
         oldDelegate.visibleConnections != visibleConnections ||
-        oldDelegate.lodNodeIds != lodNodeIds;
+        oldDelegate.lodNodeIds != lodNodeIds ||
+        oldDelegate.effectNodeIds != effectNodeIds;
   }
 }
 

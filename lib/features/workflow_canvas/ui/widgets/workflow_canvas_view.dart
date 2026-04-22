@@ -66,7 +66,11 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
           visibleNodes: visibleNodes,
         );
         final isLodMode = state.scale < workflowDetailScaleThreshold;
-        final (:paintedNodes, :fullDetailNodes) = _nodeLayersFor(
+        final (
+          :paintedNodes,
+          :fullDetailNodes,
+          :occludedNodeIds,
+        ) = _nodeLayersFor(
           state,
           visibleNodes,
           visibleWorldRect,
@@ -133,6 +137,7 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
                                 visibleNodes: paintedNodes,
                                 visibleConnections: visibleConnections,
                                 lodNodeIds: lodNodeIds,
+                                effectNodeIds: occludedNodeIds,
                               ),
                             ),
                           ),
@@ -518,6 +523,7 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
   Future<void> _handleNodeDoubleClick(WorkflowNode node) async {
     _clearNodeClick();
     final notifier = ref.read(workflowCanvasProvider.notifier);
+    notifier.bringNodeToFront(node.id);
     switch (node.kind) {
       case WorkflowNodeKind.prompt:
         if (node.data.text.trim().isNotEmpty) {
@@ -651,11 +657,15 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
           notifier.updateDelaySeconds(node.id, seconds);
         }
     }
+    notifier.bringNodeToFront(node.id);
     _focusNode.requestFocus();
   }
 
   void _handleToggleNodeCollapsed(WorkflowNode node) {
-    ref.read(workflowCanvasProvider.notifier).toggleNodeCollapsed(node.id);
+    final notifier = ref.read(workflowCanvasProvider.notifier);
+    notifier
+      ..toggleNodeCollapsed(node.id)
+      ..bringNodeToFront(node.id);
     _focusNode.requestFocus();
   }
 
@@ -764,7 +774,11 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
   }
 }
 
-({List<WorkflowNode> paintedNodes, List<WorkflowNode> fullDetailNodes})
+({
+  List<WorkflowNode> paintedNodes,
+  List<WorkflowNode> fullDetailNodes,
+  Set<String> occludedNodeIds,
+})
 _nodeLayersFor(
   WorkflowCanvasState state,
   List<WorkflowNode> visibleNodes,
@@ -772,19 +786,35 @@ _nodeLayersFor(
   required bool isLodMode,
 }) {
   if (isLodMode) {
-    return (paintedNodes: visibleNodes, fullDetailNodes: const []);
+    return (
+      paintedNodes: visibleNodes,
+      fullDetailNodes: const [],
+      occludedNodeIds: const {},
+    );
   }
 
   final paintedNodes = <WorkflowNode>[];
   final fullDetailNodes = <WorkflowNode>[];
-  for (final node in visibleNodes) {
-    if (state.isNodeFullyVisible(node, visibleWorldRect)) {
+  final occludedNodeIds = <String>{};
+  final overlapTracker = _NodeOverlapTracker();
+  for (final node in visibleNodes.reversed) {
+    final isFullyVisible = state.isNodeFullyVisible(node, visibleWorldRect);
+    final isOccluded = isFullyVisible && overlapTracker.overlaps(node.rect);
+    if (isFullyVisible && !isOccluded) {
       fullDetailNodes.add(node);
     } else {
       paintedNodes.add(node);
+      if (isOccluded) {
+        occludedNodeIds.add(node.id);
+      }
     }
+    overlapTracker.add(node.rect);
   }
-  return (paintedNodes: paintedNodes, fullDetailNodes: fullDetailNodes);
+  return (
+    paintedNodes: paintedNodes.reversed.toList(growable: false),
+    fullDetailNodes: fullDetailNodes.reversed.toList(growable: false),
+    occludedNodeIds: Set.unmodifiable(occludedNodeIds),
+  );
 }
 
 Rect _nodeLayerBounds(List<WorkflowNode> nodes) {
@@ -793,6 +823,77 @@ Rect _nodeLayerBounds(List<WorkflowNode> nodes) {
     bounds = bounds.expandToInclude(node.rect);
   }
   return bounds;
+}
+
+final class _NodeOverlapTracker {
+  final Map<_OverlapCellKey, List<Rect>> _cells = {};
+
+  bool overlaps(Rect rect) {
+    final candidates = <Rect>{};
+    for (final key in _cellKeysFor(rect)) {
+      final cellRects = _cells[key];
+      if (cellRects != null) {
+        candidates.addAll(cellRects);
+      }
+    }
+
+    for (final candidate in candidates) {
+      if (_hasMeaningfulOverlap(rect, candidate)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void add(Rect rect) {
+    for (final key in _cellKeysFor(rect)) {
+      (_cells[key] ??= <Rect>[]).add(rect);
+    }
+  }
+
+  Iterable<_OverlapCellKey> _cellKeysFor(Rect rect) sync* {
+    const cellSize = 360.0;
+    final left = (rect.left / cellSize).floor();
+    final right = (math.max(rect.left, rect.right - 0.01) / cellSize).floor();
+    final top = (rect.top / cellSize).floor();
+    final bottom = (math.max(rect.top, rect.bottom - 0.01) / cellSize).floor();
+
+    for (var x = left; x <= right; x++) {
+      for (var y = top; y <= bottom; y++) {
+        yield _OverlapCellKey(x, y);
+      }
+    }
+  }
+}
+
+final class _OverlapCellKey {
+  const _OverlapCellKey(this.x, this.y);
+
+  final int x;
+  final int y;
+
+  @override
+  bool operator ==(Object other) {
+    return other is _OverlapCellKey && other.x == x && other.y == y;
+  }
+
+  @override
+  int get hashCode => Object.hash(x, y);
+}
+
+bool _hasMeaningfulOverlap(Rect lowerRect, Rect upperRect) {
+  if (!lowerRect.overlaps(upperRect)) {
+    return false;
+  }
+
+  const minOverlapExtent = 18.0;
+  const minCoveredAreaRatio = 0.015;
+  final overlap = lowerRect.intersect(upperRect);
+  final overlapArea = overlap.width * overlap.height;
+  final lowerArea = lowerRect.width * lowerRect.height;
+  return overlap.width >= minOverlapExtent &&
+      overlap.height >= minOverlapExtent &&
+      overlapArea / lowerArea >= minCoveredAreaRatio;
 }
 
 final class _CachedNodeWidget {
