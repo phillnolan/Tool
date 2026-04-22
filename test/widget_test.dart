@@ -327,6 +327,37 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('compact option node body scrolls instead of overflowing', (
+    WidgetTester tester,
+  ) async {
+    final template = workflowNodeTemplate(WorkflowNodeKind.delay);
+    final node = template.createNode(
+      id: 'delay-compact',
+      position: Offset.zero,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: node.size.width,
+              height: node.size.height,
+              child: WorkflowNodeCard(
+                node: node,
+                isSelected: false,
+                isHovered: false,
+                runStatus: WorkflowNodeRunStatus.idle,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('canvas node controls receive taps instead of starting drags', (
     WidgetTester tester,
   ) async {

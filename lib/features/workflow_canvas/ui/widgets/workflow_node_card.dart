@@ -281,66 +281,111 @@ class _NodeBody extends StatelessWidget {
         16,
         workflowNodeBodyBottomPadding,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (node.inputPorts.isNotEmpty || node.outputPorts.isNotEmpty)
-            _NodePortRows(node: node),
-          if ((node.inputPorts.isNotEmpty || node.outputPorts.isNotEmpty) &&
-              hasMainContent)
-            const SizedBox(height: workflowNodeSectionGap),
-          Expanded(
-            child: _NodeMainContent(node: node, media: media, palette: palette),
-          ),
-          if (hasMainContent && hasTrailingContent) const SizedBox(height: 10),
-          if (options.isNotEmpty)
-            _NodeOptionsBar(
-              node: node,
-              options: options,
-              palette: palette,
-              onOptionSelected: onOptionSelected,
-            )
-          else if (node.chips.isNotEmpty)
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final chip in node.chips)
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: palette.stroke.withValues(alpha: 0.1),
-                      border: Border.all(
-                        color: palette.stroke.withValues(alpha: 0.55),
-                      ),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 9,
-                        vertical: 4,
-                      ),
-                      child: Text(
-                        chip,
-                        style: TextStyle(
-                          color: palette.stroke,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          height: 1,
-                        ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return SingleChildScrollView(
+            primary: false,
+            physics: const ClampingScrollPhysics(),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: IntrinsicHeight(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (node.inputPorts.isNotEmpty ||
+                        node.outputPorts.isNotEmpty)
+                      _NodePortRows(node: node),
+                    if ((node.inputPorts.isNotEmpty ||
+                            node.outputPorts.isNotEmpty) &&
+                        hasMainContent)
+                      const SizedBox(height: workflowNodeSectionGap),
+                    Expanded(
+                      child: _NodeMainContent(
+                        node: node,
+                        media: media,
+                        palette: palette,
                       ),
                     ),
-                  ),
-              ],
-            )
-          else if (node.footer case final footer?)
-            Text(
-              footer,
-              softWrap: true,
-              style: const TextStyle(color: Colors.white, fontSize: 13),
+                    if (hasMainContent && hasTrailingContent)
+                      const SizedBox(height: 10),
+                    _NodeTrailingContent(
+                      node: node,
+                      options: options,
+                      palette: palette,
+                      onOptionSelected: onOptionSelected,
+                    ),
+                  ],
+                ),
+              ),
             ),
-        ],
+          );
+        },
       ),
     );
+  }
+}
+
+class _NodeTrailingContent extends StatelessWidget {
+  const _NodeTrailingContent({
+    required this.node,
+    required this.options,
+    required this.palette,
+    this.onOptionSelected,
+  });
+
+  final WorkflowNode node;
+  final List<_NodeOptionGroup> options;
+  final WorkflowNodePalette palette;
+  final WorkflowNodeOptionSelected? onOptionSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    if (options.isNotEmpty) {
+      return _NodeOptionsBar(
+        node: node,
+        options: options,
+        palette: palette,
+        onOptionSelected: onOptionSelected,
+      );
+    }
+    if (node.chips.isNotEmpty) {
+      return Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final chip in node.chips)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: palette.stroke.withValues(alpha: 0.1),
+                border: Border.all(
+                  color: palette.stroke.withValues(alpha: 0.55),
+                ),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                child: Text(
+                  chip,
+                  style: TextStyle(
+                    color: palette.stroke,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    height: 1,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    }
+    if (node.footer case final footer?) {
+      return Text(
+        footer,
+        softWrap: true,
+        style: const TextStyle(color: Colors.white, fontSize: 13),
+      );
+    }
+    return const SizedBox.shrink();
   }
 }
 
