@@ -359,6 +359,47 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('option node widens to keep long option values on one row', (
+    WidgetTester tester,
+  ) async {
+    final template = workflowNodeTemplate(WorkflowNodeKind.generateImage);
+    final node = template
+        .createNode(id: 'image-options', position: Offset.zero)
+        .copyWith(data: template.data.copyWith(model: 'Imagen 4 Ultra'));
+    final fittedSize = workflowFittedNodeSize(node, minimumSize: template.size);
+    final fittedNode = node.copyWith(size: fittedSize);
+
+    expect(fittedSize.width, greaterThan(template.size.width));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: fittedNode.size.width,
+              height: fittedNode.size.height,
+              child: WorkflowNodeCard(
+                node: fittedNode,
+                isSelected: false,
+                isHovered: false,
+                runStatus: WorkflowNodeRunStatus.idle,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final optionTop = tester.getTopLeft(find.text('16:9')).dy;
+    expect(tester.getTopLeft(find.text('x1')).dy, closeTo(optionTop, 0.1));
+    expect(tester.getTopLeft(find.text('1080p')).dy, closeTo(optionTop, 0.1));
+    expect(
+      tester.getTopLeft(find.text('Imagen 4 Ultra')).dy,
+      closeTo(optionTop, 0.1),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('canvas node controls receive taps instead of starting drags', (
     WidgetTester tester,
   ) async {

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../data/workflow_canvas_models.dart';
 import '../workflow_canvas_colors.dart';
 import '../workflow_canvas_layout.dart';
+import '../workflow_node_options.dart';
 
 typedef WorkflowNodeOptionSelected =
     void Function(WorkflowNode node, String optionId, String value);
@@ -267,7 +268,7 @@ class _NodeBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final media = _showsMediaPreview(node) ? node.data.mediaAsset : null;
-    final options = _nodeOptionGroups(node);
+    final options = workflowNodeOptionGroups(node);
     final hasMainContent =
         media != null || node.bodyLines.isNotEmpty || node.warning != null;
     final hasOptionContent = options.isNotEmpty;
@@ -334,7 +335,7 @@ class _NodeTrailingContent extends StatelessWidget {
   });
 
   final WorkflowNode node;
-  final List<_NodeOptionGroup> options;
+  final List<WorkflowNodeOptionGroup> options;
   final WorkflowNodePalette palette;
   final WorkflowNodeOptionSelected? onOptionSelected;
 
@@ -571,7 +572,7 @@ class _NodeOptionsBar extends StatelessWidget {
   });
 
   final WorkflowNode node;
-  final List<_NodeOptionGroup> options;
+  final List<WorkflowNodeOptionGroup> options;
   final WorkflowNodePalette palette;
   final WorkflowNodeOptionSelected? onOptionSelected;
 
@@ -602,7 +603,7 @@ class _NodeOptionMenuButton extends StatelessWidget {
   });
 
   final WorkflowNode node;
-  final _NodeOptionGroup option;
+  final WorkflowNodeOptionGroup option;
   final WorkflowNodePalette palette;
   final WorkflowNodeOptionSelected? onOptionSelected;
 
@@ -678,7 +679,7 @@ class _NodeOptionChip extends StatelessWidget {
     required this.onTap,
   });
 
-  final _NodeOptionGroup option;
+  final WorkflowNodeOptionGroup option;
   final WorkflowNodePalette palette;
   final bool isOpen;
   final VoidCallback onTap;
@@ -705,6 +706,8 @@ class _NodeOptionChip extends StatelessWidget {
             children: [
               Text(
                 option.value,
+                maxLines: 1,
+                softWrap: false,
                 style: TextStyle(
                   color: palette.stroke,
                   fontSize: 12,
@@ -724,123 +727,6 @@ class _NodeOptionChip extends StatelessWidget {
       ),
     );
   }
-}
-
-final class _NodeOptionGroup {
-  const _NodeOptionGroup({
-    required this.id,
-    required this.label,
-    required this.value,
-    required this.values,
-  });
-
-  final String id;
-  final String label;
-  final String value;
-  final List<String> values;
-
-  List<String> get menuValues {
-    if (values.contains(value)) {
-      return values;
-    }
-    return [value, ...values];
-  }
-}
-
-List<_NodeOptionGroup> _nodeOptionGroups(WorkflowNode node) {
-  final data = node.data;
-  return switch (node.kind) {
-    WorkflowNodeKind.geminiPrompt => [
-      _NodeOptionGroup(
-        id: 'model',
-        label: 'Model',
-        value: _nonEmpty(data.model, fallback: 'Gemini'),
-        values: const ['Gemini', 'Gemini Flash', 'Gemini Pro'],
-      ),
-    ],
-    WorkflowNodeKind.generateImage => [
-      _NodeOptionGroup(
-        id: 'aspectRatio',
-        label: 'Ratio',
-        value: _nonEmpty(data.aspectRatio, fallback: '16:9'),
-        values: const ['1:1', '4:3', '16:9', '9:16'],
-      ),
-      _NodeOptionGroup(
-        id: 'count',
-        label: 'Count',
-        value: 'x${data.count < 1 ? 1 : data.count}',
-        values: const ['x1', 'x2', 'x4'],
-      ),
-      _NodeOptionGroup(
-        id: 'quality',
-        label: 'Quality',
-        value: _nonEmpty(data.quality, fallback: '1080p'),
-        values: const ['720p', '1080p', '4K'],
-      ),
-      _NodeOptionGroup(
-        id: 'model',
-        label: 'Model',
-        value: _nonEmpty(data.model, fallback: 'Imagen 4'),
-        values: const ['Imagen 4', 'Imagen 4 Ultra'],
-      ),
-    ],
-    WorkflowNodeKind.generateVideo => [
-      _NodeOptionGroup(
-        id: 'aspectRatio',
-        label: 'Ratio',
-        value: _nonEmpty(data.aspectRatio, fallback: '16:9'),
-        values: const ['1:1', '4:3', '16:9', '9:16'],
-      ),
-      _NodeOptionGroup(
-        id: 'count',
-        label: 'Count',
-        value: 'x${data.count < 1 ? 1 : data.count}',
-        values: const ['x1', 'x2', 'x4'],
-      ),
-      _NodeOptionGroup(
-        id: 'quality',
-        label: 'Quality',
-        value: _nonEmpty(data.quality, fallback: '1080p'),
-        values: const ['720p', '1080p', '4K'],
-      ),
-      _NodeOptionGroup(
-        id: 'model',
-        label: 'Model',
-        value: _nonEmpty(data.model, fallback: 'Veo'),
-        values: const ['Veo', 'Veo Fast'],
-      ),
-      _NodeOptionGroup(
-        id: 'durationSeconds',
-        label: 'Duration',
-        value: '${data.durationSeconds < 1 ? 1 : data.durationSeconds}s',
-        values: const ['5s', '8s', '10s'],
-      ),
-    ],
-    WorkflowNodeKind.delay => [
-      _NodeOptionGroup(
-        id: 'delaySeconds',
-        label: 'Delay',
-        value: '${data.delaySeconds < 0 ? 0 : data.delaySeconds}s',
-        values: const ['1s', '3s', '5s', '10s', '30s', '60s'],
-      ),
-    ],
-    WorkflowNodeKind.prompt ||
-    WorkflowNodeKind.promptList ||
-    WorkflowNodeKind.uploadMedia ||
-    WorkflowNodeKind.mergeVideo ||
-    WorkflowNodeKind.download ||
-    WorkflowNodeKind.waitForAll ||
-    WorkflowNodeKind.postFacebook ||
-    WorkflowNodeKind.postYoutube ||
-    WorkflowNodeKind.postTiktok ||
-    WorkflowNodeKind.postInstagram ||
-    WorkflowNodeKind.frame => const [],
-  };
-}
-
-String _nonEmpty(String value, {required String fallback}) {
-  final trimmed = value.trim();
-  return trimmed.isEmpty ? fallback : trimmed;
 }
 
 bool _isCollapsibleNode(WorkflowNode node) {

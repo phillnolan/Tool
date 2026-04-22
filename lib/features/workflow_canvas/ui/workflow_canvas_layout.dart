@@ -1,6 +1,7 @@
 import 'package:flutter/painting.dart';
 
 import '../data/workflow_canvas_models.dart';
+import 'workflow_node_options.dart';
 
 const double workflowDetailScaleThreshold = 0.2;
 const double workflowNodeCornerRadius = 8;
@@ -22,6 +23,9 @@ const double workflowNodeBottomSafetyPadding = 22;
 const double workflowNodeBodyOverflowGuard = 8;
 const double workflowNodeCollapsedPromptHeight = 150;
 const double workflowNodeCollapsedUploadHeight = 126;
+const double _workflowOptionSpacing = 6;
+const double _workflowOptionHeight = 28;
+const double _workflowOptionTextChromeWidth = 46;
 
 Offset workflowPortAnchor(
   WorkflowNode node,
@@ -90,6 +94,7 @@ Size workflowNodeMinimumSize(WorkflowNode node, {required Size templateSize}) {
 }
 
 double _desiredNodeWidth(WorkflowNode node, double minimumWidth) {
+  final options = workflowNodeOptionGroups(node);
   final measuredTextWidth = _maxDouble([
     _measureSingleLineWidth(node.title, _headerTextStyle),
     _desiredPortRowsWidth(node),
@@ -99,7 +104,10 @@ double _desiredNodeWidth(WorkflowNode node, double minimumWidth) {
       _measureSingleLineWidth(warning, _warningStyle),
     if (node.footer case final footer?)
       _measureSingleLineWidth(footer, _bodyStyle),
-    for (final chip in node.chips) _measureSingleLineWidth(chip, _chipStyle),
+    if (options.isNotEmpty)
+      _measureOptionRowWidth(options)
+    else
+      for (final chip in node.chips) _measureSingleLineWidth(chip, _chipStyle),
     if (_showsMediaPreview(node))
       if (node.data.mediaAsset case final media?)
         _measureSingleLineWidth(media.name, _bodyStyle),
@@ -111,6 +119,7 @@ double _desiredNodeWidth(WorkflowNode node, double minimumWidth) {
 double _desiredBodyContentHeight(WorkflowNode node, double maxWidth) {
   var height = 0.0;
   final portRows = _portRowCount(node);
+  final options = workflowNodeOptionGroups(node);
   if (portRows > 0) {
     height += portRows * workflowPortSpacing;
   }
@@ -134,7 +143,12 @@ double _desiredBodyContentHeight(WorkflowNode node, double maxWidth) {
     height += 8 + _measureTextHeight(warning, _warningStyle, maxWidth - 22);
   }
 
-  if (node.chips.isNotEmpty) {
+  if (options.isNotEmpty) {
+    if (height > 0) {
+      height += 10;
+    }
+    height += _measureOptionRowsHeight(options, maxWidth);
+  } else if (node.chips.isNotEmpty) {
     if (height > 0) {
       height += 10;
     }
@@ -207,6 +221,46 @@ double _measureChipRowsHeight(List<String> chips, double maxWidth) {
   return rows * 28 + (rows - 1) * 6;
 }
 
+double _measureOptionRowWidth(List<WorkflowNodeOptionGroup> options) {
+  if (options.isEmpty) {
+    return 0;
+  }
+  var width = 0.0;
+  for (final option in options) {
+    if (width > 0) {
+      width += _workflowOptionSpacing;
+    }
+    width += _measureOptionWidth(option);
+  }
+  return width;
+}
+
+double _measureOptionRowsHeight(
+  List<WorkflowNodeOptionGroup> options,
+  double maxWidth,
+) {
+  var rows = 1;
+  var rowWidth = 0.0;
+  for (final option in options) {
+    final optionWidth = _measureOptionWidth(option);
+    final nextWidth = rowWidth == 0
+        ? optionWidth
+        : rowWidth + _workflowOptionSpacing + optionWidth;
+    if (nextWidth > maxWidth && rowWidth > 0) {
+      rows++;
+      rowWidth = optionWidth;
+    } else {
+      rowWidth = nextWidth;
+    }
+  }
+  return rows * _workflowOptionHeight + (rows - 1) * _workflowOptionSpacing;
+}
+
+double _measureOptionWidth(WorkflowNodeOptionGroup option) {
+  return _measureSingleLineWidth(option.value, _optionStyle) +
+      _workflowOptionTextChromeWidth;
+}
+
 double _measureSingleLineWidth(String text, TextStyle style) {
   final painter = TextPainter(
     text: TextSpan(text: text, style: style),
@@ -247,4 +301,9 @@ const TextStyle _warningStyle = TextStyle(fontSize: 14);
 const TextStyle _chipStyle = TextStyle(
   fontSize: 12,
   fontWeight: FontWeight.w700,
+);
+const TextStyle _optionStyle = TextStyle(
+  fontSize: 12,
+  fontWeight: FontWeight.w800,
+  height: 1,
 );
