@@ -107,8 +107,7 @@ List<WorkflowNodeOptionGroup> workflowNodeOptionGroups(WorkflowNode node) {
     WorkflowNodeKind.postFacebook ||
     WorkflowNodeKind.postYoutube ||
     WorkflowNodeKind.postTiktok ||
-    WorkflowNodeKind.postInstagram ||
-    WorkflowNodeKind.frame => const [],
+    WorkflowNodeKind.postInstagram => const [],
   };
 }
 

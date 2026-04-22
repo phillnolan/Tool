@@ -151,7 +151,6 @@ WorkflowNodeTemplate workflowNodeTemplate(WorkflowNodeKind kind) {
           dataType: WorkflowDataType.text,
         ),
       ],
-      bodyLines: ['Tao prompt moi tu prompt va anh tham chieu.'],
       chips: ['Gemini'],
       data: WorkflowNodeData(model: 'Gemini'),
       footer: 'Double click de cau hinh',
@@ -274,7 +273,6 @@ WorkflowNodeTemplate workflowNodeTemplate(WorkflowNodeKind kind) {
           dataType: WorkflowDataType.video,
         ),
       ],
-      footer: 'Ghep video lien tiep',
     ),
     WorkflowNodeKind.download => const WorkflowNodeTemplate(
       kind: WorkflowNodeKind.download,
@@ -291,8 +289,6 @@ WorkflowNodeTemplate workflowNodeTemplate(WorkflowNodeKind kind) {
         ),
       ],
       outputPorts: [],
-      chips: ['Goc'],
-      footer: 'Double click de nhap duong dan',
     ),
     WorkflowNodeKind.delay => const WorkflowNodeTemplate(
       kind: WorkflowNodeKind.delay,
@@ -470,16 +466,6 @@ WorkflowNodeTemplate workflowNodeTemplate(WorkflowNodeKind kind) {
       ],
       chips: ['Reels', 'Public'],
       footer: 'Dang len Instagram',
-    ),
-    WorkflowNodeKind.frame => const WorkflowNodeTemplate(
-      kind: WorkflowNodeKind.frame,
-      idPrefix: 'frame',
-      title: 'Khung Nhom',
-      size: Size(460, 320),
-      inputPorts: [],
-      outputPorts: [],
-      bodyLines: ['Khung gom cac node lien quan.'],
-      footer: 'Keo de sap xep',
     ),
   };
 }

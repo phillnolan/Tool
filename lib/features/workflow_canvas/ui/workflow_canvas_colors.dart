@@ -106,11 +106,6 @@ WorkflowNodePalette workflowNodePalette(WorkflowNodeKind kind) {
       stroke: Color(0xFFEE1D52),
       icon: Icons.music_note_outlined,
     ),
-    WorkflowNodeKind.frame => const WorkflowNodePalette(
-      header: Color(0xFF5A4B2A),
-      stroke: Color(0xFFFEDE5D),
-      icon: Icons.crop_free_rounded,
-    ),
   };
 }
 

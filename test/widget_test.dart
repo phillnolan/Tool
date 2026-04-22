@@ -26,8 +26,25 @@ void main() {
     expect(find.text('Builder'), findsOneWidget);
     expect(find.text('Chay Workflow'), findsOneWidget);
     expect(find.text('Generate Image'), findsWidgets);
+    expect(find.text('Khung Nhom'), findsNothing);
     expect(find.byType(WorkflowCanvasView), findsOneWidget);
     expect(find.byType(ListView), findsNWidgets(2));
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Tooltip &&
+            widget.message == 'Tao anh tu prompt va cac anh tham chieu.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Tooltip &&
+            (widget.message?.contains('Drag or click') ?? false),
+      ),
+      findsNothing,
+    );
 
     final canvasTopLeft = tester.getTopLeft(find.byType(WorkflowCanvasView));
     expect(canvasTopLeft.dx, closeTo(256, 0.1));
@@ -206,14 +223,42 @@ void main() {
     }
   });
 
-  test('prompt and wait node templates start with clean content', () {
+  test('node templates start without removed helper content', () {
     final prompt = workflowNodeTemplate(WorkflowNodeKind.prompt);
+    final generatedPrompt = workflowNodeTemplate(WorkflowNodeKind.geminiPrompt);
+    final mergeVideo = workflowNodeTemplate(WorkflowNodeKind.mergeVideo);
+    final download = workflowNodeTemplate(WorkflowNodeKind.download);
     final wait = workflowNodeTemplate(WorkflowNodeKind.waitForAll);
 
     expect(prompt.bodyLines, isEmpty);
     expect(prompt.footer, isNull);
+    expect(generatedPrompt.bodyLines, isEmpty);
+    expect(mergeVideo.footer, isNull);
+    expect(download.chips, isEmpty);
+    expect(download.footer, isNull);
     expect(wait.chips, isEmpty);
     expect(wait.footer, isNull);
+  });
+
+  test('default workflow normalizes removed node helper content', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final state = container.read(workflowCanvasProvider);
+    final generatedPrompt = state.nodes.firstWhere(
+      (node) => node.kind == WorkflowNodeKind.geminiPrompt,
+    );
+    final mergeVideo = state.nodes.firstWhere(
+      (node) => node.kind == WorkflowNodeKind.mergeVideo,
+    );
+    final download = state.nodes.firstWhere(
+      (node) => node.kind == WorkflowNodeKind.download,
+    );
+
+    expect(generatedPrompt.bodyLines, isEmpty);
+    expect(mergeVideo.footer, isNull);
+    expect(download.chips, isEmpty);
+    expect(download.footer, isNull);
   });
 
   testWidgets('node content is laid out below port rows', (
@@ -260,7 +305,7 @@ void main() {
               isOptional: true,
             ),
           ],
-          bodyLines: const ['Tao prompt moi tu prompt va anh tham chieu.'],
+          bodyLines: const ['Node preview content.'],
           chips: const ['Gemini Pro'],
           data: const WorkflowNodeData(model: 'Gemini Pro'),
         );
@@ -288,9 +333,7 @@ void main() {
     );
 
     final lastPortBottom = tester.getBottomLeft(find.text('image 4 (opt)')).dy;
-    final bodyTop = tester
-        .getTopLeft(find.text('Tao prompt moi tu prompt va anh tham chieu.'))
-        .dy;
+    final bodyTop = tester.getTopLeft(find.text('Node preview content.')).dy;
     expect(bodyTop, greaterThan(lastPortBottom));
     expect(tester.takeException(), isNull);
   });
@@ -784,6 +827,39 @@ void main() {
     expect(decoded.single.graph.nodes.single.kind, WorkflowNodeKind.prompt);
     expect(decoded.single.graph.nodes.single.position, const Offset(20, 40));
     expect(decoded.single.graph.nodes.single.data.text, 'Hello node');
+  });
+
+  test('workflow JSON drops legacy frame nodes and their connections', () {
+    final prompt = workflowNodeTemplate(
+      WorkflowNodeKind.prompt,
+    ).createNode(id: 'prompt-test', position: const Offset(20, 40));
+    final graph = WorkflowGraph.fromJson({
+      'nodes': [
+        {'id': 'legacy-frame', 'kind': 'frame'},
+        prompt.toJson(),
+      ],
+      'connections': [
+        {
+          'id': 'frame-out',
+          'fromNodeId': 'legacy-frame',
+          'fromPortId': 'output',
+          'toNodeId': 'prompt-test',
+          'toPortId': 'top',
+          'dataType': 'text',
+        },
+        {
+          'id': 'frame-in',
+          'fromNodeId': 'prompt-test',
+          'fromPortId': 'text',
+          'toNodeId': 'legacy-frame',
+          'toPortId': 'input',
+          'dataType': 'text',
+        },
+      ],
+    });
+
+    expect(graph.nodes.single.id, 'prompt-test');
+    expect(graph.connections, isEmpty);
   });
 
   test('workflow selection should isolate canvas graphs', () {

@@ -974,7 +974,7 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
       ),
       WorkflowNodeKind.uploadMedia => _uploadMediaNodeWithData(draft, data),
       WorkflowNodeKind.geminiPrompt => draft.copyWith(
-        bodyLines: const ['Tao prompt moi tu prompt va anh tham chieu.'],
+        bodyLines: const [],
         chips: [_nonEmpty(data.model, fallback: 'Gemini')],
         footer: 'Double click de cau hinh',
       ),
@@ -989,24 +989,24 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
         footer: 'Cho truoc buoc tiep theo',
       ),
       WorkflowNodeKind.download => draft.copyWith(
+        chips: const [],
         bodyLines: [
           data.downloadPath.trim().isEmpty
               ? 'Double click de nhap duong dan.'
               : data.downloadPath.trim(),
         ],
-        footer: 'Tai input ve may',
+        footer: null,
       ),
+      WorkflowNodeKind.mergeVideo => draft.copyWith(footer: null),
       WorkflowNodeKind.waitForAll => draft.copyWith(
         chips: const [],
         footer: null,
       ),
       WorkflowNodeKind.promptList ||
-      WorkflowNodeKind.mergeVideo ||
       WorkflowNodeKind.postFacebook ||
       WorkflowNodeKind.postYoutube ||
       WorkflowNodeKind.postTiktok ||
-      WorkflowNodeKind.postInstagram ||
-      WorkflowNodeKind.frame => draft,
+      WorkflowNodeKind.postInstagram => draft,
     };
   }
 
@@ -1313,16 +1313,15 @@ final class WorkflowCanvasNotifier extends Notifier<WorkflowCanvasState> {
       WorkflowNodeKind.geminiPrompt ||
       WorkflowNodeKind.generateImage ||
       WorkflowNodeKind.generateVideo ||
+      WorkflowNodeKind.mergeVideo ||
       WorkflowNodeKind.delay ||
       WorkflowNodeKind.download ||
       WorkflowNodeKind.waitForAll => _nodeWithData(node, node.data),
       WorkflowNodeKind.promptList ||
-      WorkflowNodeKind.mergeVideo ||
       WorkflowNodeKind.postFacebook ||
       WorkflowNodeKind.postYoutube ||
       WorkflowNodeKind.postTiktok ||
-      WorkflowNodeKind.postInstagram ||
-      WorkflowNodeKind.frame => node,
+      WorkflowNodeKind.postInstagram => node,
     };
   }
 

@@ -15,7 +15,6 @@ enum WorkflowNodeKind {
   postYoutube,
   postTiktok,
   postInstagram,
-  frame,
 }
 
 enum WorkflowPortDirection { input, output }
@@ -407,14 +406,30 @@ final class WorkflowGraph {
   final List<WorkflowConnection> connections;
 
   factory WorkflowGraph.fromJson(Map<String, Object?> json) {
+    final removedNodeIds = <String>{};
+    final nodes = <WorkflowNode>[];
+    for (final value in _readList(json['nodes'], 'nodes')) {
+      final nodeJson = _readMap(value, 'nodes');
+      if (nodeJson['kind'] == 'frame') {
+        if (nodeJson['id'] case final String id) {
+          removedNodeIds.add(id);
+        }
+        continue;
+      }
+      nodes.add(WorkflowNode.fromJson(nodeJson));
+    }
+
     return WorkflowGraph(
-      nodes: _readList(json['nodes'], 'nodes')
-          .map((value) => WorkflowNode.fromJson(_readMap(value, 'nodes')))
-          .toList(growable: false),
+      nodes: nodes,
       connections: _readList(json['connections'], 'connections')
           .map(
             (value) =>
                 WorkflowConnection.fromJson(_readMap(value, 'connections')),
+          )
+          .where(
+            (connection) =>
+                !removedNodeIds.contains(connection.fromNodeId) &&
+                !removedNodeIds.contains(connection.toNodeId),
           )
           .toList(growable: false),
     );

@@ -238,9 +238,7 @@ final class WorkflowCanvasState {
       WorkflowNodeKind.postYoutube ||
       WorkflowNodeKind.postTiktok ||
       WorkflowNodeKind.postInstagram => output.dataType == input.dataType,
-      WorkflowNodeKind.promptList ||
-      WorkflowNodeKind.uploadMedia ||
-      WorkflowNodeKind.frame => false,
+      WorkflowNodeKind.promptList || WorkflowNodeKind.uploadMedia => false,
     };
   }
 
@@ -330,8 +328,7 @@ final class WorkflowCanvasState {
       WorkflowNodeKind.postFacebook ||
       WorkflowNodeKind.postYoutube ||
       WorkflowNodeKind.postTiktok ||
-      WorkflowNodeKind.postInstagram ||
-      WorkflowNodeKind.frame => false,
+      WorkflowNodeKind.postInstagram => false,
     };
   }
 

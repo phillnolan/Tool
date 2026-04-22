@@ -476,9 +476,6 @@ class _WorkflowSidebar extends ConsumerWidget {
                   kind: WorkflowNodeKind.download,
                   label: 'Download',
                 ),
-                SizedBox(height: 12),
-                _SidebarSectionTitle('CONG CU'),
-                _PaletteTile(kind: WorkflowNodeKind.frame, label: 'Khung Nhom'),
               ],
             ),
           ),
@@ -644,7 +641,7 @@ class _PaletteTile extends ConsumerWidget {
         child: _PaletteTileVisual(label: label, palette: palette),
       ),
       child: Tooltip(
-        message: 'Drag or click to add $label',
+        message: _paletteTileDescription(kind),
         child: InkWell(
           borderRadius: BorderRadius.circular(8),
           onTap: () => ref.read(workflowCanvasProvider.notifier).addNode(kind),
@@ -653,6 +650,27 @@ class _PaletteTile extends ConsumerWidget {
       ),
     );
   }
+}
+
+String _paletteTileDescription(WorkflowNodeKind kind) {
+  return switch (kind) {
+    WorkflowNodeKind.prompt => 'Nhap text prompt va noi input vao top/bottom.',
+    WorkflowNodeKind.promptList => 'Tao danh sach prompt theo batch.',
+    WorkflowNodeKind.uploadMedia => 'Chon mot anh hoac video lam input.',
+    WorkflowNodeKind.geminiPrompt =>
+      'Sinh prompt moi tu prompt va media tham chieu.',
+    WorkflowNodeKind.generateImage =>
+      'Tao anh tu prompt va cac anh tham chieu.',
+    WorkflowNodeKind.generateVideo => 'Tao video tu prompt va start/end frame.',
+    WorkflowNodeKind.mergeVideo => 'Ghep nhieu video theo thu tu input.',
+    WorkflowNodeKind.download => 'Luu ket qua input ve may.',
+    WorkflowNodeKind.delay => 'Tam dung workflow trong so giay da chon.',
+    WorkflowNodeKind.waitForAll => 'Cho tat ca input san sang roi chuyen tiep.',
+    WorkflowNodeKind.postFacebook => 'Dang video va caption len Facebook.',
+    WorkflowNodeKind.postYoutube => 'Dang video va caption len YouTube.',
+    WorkflowNodeKind.postTiktok => 'Dang video va caption len TikTok.',
+    WorkflowNodeKind.postInstagram => 'Dang video va caption len Instagram.',
+  };
 }
 
 class _PaletteTileVisual extends StatelessWidget {

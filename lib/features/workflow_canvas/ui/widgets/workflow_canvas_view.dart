@@ -610,8 +610,7 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
           WorkflowNodeKind.postFacebook ||
           WorkflowNodeKind.postYoutube ||
           WorkflowNodeKind.postTiktok ||
-          WorkflowNodeKind.postInstagram ||
-          WorkflowNodeKind.frame:
+          WorkflowNodeKind.postInstagram:
         break;
     }
   }

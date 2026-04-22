@@ -312,7 +312,6 @@ final class LocalWorkflowCanvasRepository implements WorkflowCanvasRepository {
               dataType: WorkflowDataType.text,
             ),
           ],
-          bodyLines: ['Tao prompt moi tu prompt va anh tham chieu.'],
           chips: ['Gemini'],
           data: WorkflowNodeData(model: 'Gemini'),
           footer: 'Double click de cau hinh',
@@ -476,7 +475,6 @@ final class LocalWorkflowCanvasRepository implements WorkflowCanvasRepository {
               dataType: WorkflowDataType.video,
             ),
           ],
-          footer: 'Ghep 1 video lien tiep',
         ),
         WorkflowNode(
           id: 'download-final',
@@ -494,8 +492,6 @@ final class LocalWorkflowCanvasRepository implements WorkflowCanvasRepository {
             ),
           ],
           outputPorts: [],
-          chips: ['Goc'],
-          footer: 'Double click de nhap duong dan',
         ),
       ],
       connections: [
