@@ -480,6 +480,34 @@ void main() {
     expect(find.byType(WorkflowNodeCard), findsOneWidget);
   });
 
+  testWidgets('canvas paints zoomed-out nodes in lightweight mode', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(home: Scaffold(body: WorkflowCanvasView())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(WorkflowCanvasView)),
+    );
+    final notifier = container.read(workflowCanvasProvider.notifier);
+    notifier.createWorkflow();
+
+    notifier
+      ..addNodeAt(WorkflowNodeKind.prompt, const Offset(160, 180))
+      ..addNodeAt(WorkflowNodeKind.generateImage, const Offset(620, 180));
+    notifier.zoomAt(const Offset(600, 400), 0.01);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(WorkflowNodeCard), findsNothing);
+  });
+
   test('selectNode moves the active node to the top of z order', () {
     final container = ProviderContainer();
     addTearDown(container.dispose);

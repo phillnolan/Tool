@@ -69,7 +69,7 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
         final (
           :paintedNodes,
           :fullDetailNodes,
-          :occludedNodeIds,
+          :effectNodeIds,
         ) = _nodeLayersFor(
           state,
           visibleNodes,
@@ -137,7 +137,7 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
                                 visibleNodes: paintedNodes,
                                 visibleConnections: visibleConnections,
                                 lodNodeIds: lodNodeIds,
-                                effectNodeIds: occludedNodeIds,
+                                effectNodeIds: effectNodeIds,
                               ),
                             ),
                           ),
@@ -777,7 +777,7 @@ class _WorkflowCanvasViewState extends ConsumerState<WorkflowCanvasView> {
 ({
   List<WorkflowNode> paintedNodes,
   List<WorkflowNode> fullDetailNodes,
-  Set<String> occludedNodeIds,
+  Set<String> effectNodeIds,
 })
 _nodeLayersFor(
   WorkflowCanvasState state,
@@ -789,13 +789,12 @@ _nodeLayersFor(
     return (
       paintedNodes: visibleNodes,
       fullDetailNodes: const [],
-      occludedNodeIds: const {},
+      effectNodeIds: {for (final node in visibleNodes) node.id},
     );
   }
 
   final paintedNodes = <WorkflowNode>[];
   final fullDetailNodes = <WorkflowNode>[];
-  final occludedNodeIds = <String>{};
   final overlapTracker = _NodeOverlapTracker();
   for (final node in visibleNodes.reversed) {
     final isFullyVisible = state.isNodeFullyVisible(node, visibleWorldRect);
@@ -804,16 +803,14 @@ _nodeLayersFor(
       fullDetailNodes.add(node);
     } else {
       paintedNodes.add(node);
-      if (isOccluded) {
-        occludedNodeIds.add(node.id);
-      }
     }
     overlapTracker.add(node.rect);
   }
+  final orderedPaintedNodes = paintedNodes.reversed.toList(growable: false);
   return (
-    paintedNodes: paintedNodes.reversed.toList(growable: false),
+    paintedNodes: orderedPaintedNodes,
     fullDetailNodes: fullDetailNodes.reversed.toList(growable: false),
-    occludedNodeIds: Set.unmodifiable(occludedNodeIds),
+    effectNodeIds: {for (final node in orderedPaintedNodes) node.id},
   );
 }
 

@@ -169,7 +169,7 @@ class WorkflowScenePainter extends CustomPainter {
 
     final isSelected = state.selectedNodeIds.contains(node.id);
     final isHovered = state.hoveredNodeId == node.id;
-    if (showEffect && state.scale >= workflowDetailScaleThreshold) {
+    if (showEffect) {
       _paintOccludedNode(
         canvas,
         node,
@@ -252,10 +252,6 @@ class WorkflowScenePainter extends CustomPainter {
     required bool isSelected,
     required bool isHovered,
   }) {
-    if (rect.width < 72 || rect.height < 42) {
-      return;
-    }
-
     final radius = Radius.circular(workflowNodeCornerRadius * state.scale);
     final rrect = RRect.fromRectAndRadius(rect, radius);
     if (isSelected || isHovered) {
@@ -294,8 +290,12 @@ class WorkflowScenePainter extends CustomPainter {
         ..strokeWidth = isSelected ? math.max(1.6, 2 * state.scale) : 1,
     );
 
-    _paintNodeHeader(canvas, node, palette, rect);
-    _paintRunStatus(canvas, node, rect, showDetails: true);
+    if (rect.width >= 72 && rect.height >= 42) {
+      _paintNodeHeader(canvas, node, palette, rect);
+    }
+    if (state.scale >= workflowDetailScaleThreshold) {
+      _paintRunStatus(canvas, node, rect, showDetails: true);
+    }
     _paintPorts(canvas, node, showLabels: false);
   }
 
